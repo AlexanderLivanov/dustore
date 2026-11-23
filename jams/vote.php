@@ -34,8 +34,8 @@ require_once('../swad/controllers/csrf.php');
 const SHOW_VOTER_NAMES            = 'after_close';   // 'never' | 'after_close' | 'always'
 const SHOW_TOTALS_DURING_VOTING   = true;
 
-if (empty($_SESSION['USERDATA']['id'])) { header('Location: /login'); exit; }
-$userId    = (int)$_SESSION['USERDATA']['id'];
+// if (empty($_SESSION['USERDATA']['id'])) { header('Location: /login'); exit; }
+$userId    = (int)$_SESSION['USERDATA']['id'] ?? 0;
 $sprint_id = (int)($_GET['id'] ?? $_GET['sprint_id'] ?? 0);
 
 $pdo = (new Database())->connect();

@@ -431,17 +431,17 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
         .gp-owned-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;
             border-radius:20px;background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.2);
             color:var(--success);font-size:.82rem;font-weight:700;margin-bottom:14px;}
-        .gp-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+        button.gp-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
             padding:13px 20px;border-radius:var(--radius);font-size:.95rem;font-weight:700;
             border:none;cursor:pointer;text-decoration:none;transition:transform .15s,box-shadow .15s,background .2s;
             font-family:inherit;margin-bottom:8px;}
-        .gp-btn:last-child{margin-bottom:0;}
-        .gp-btn:active{transform:scale(.97);}
-        .gp-btn-primary{background:linear-gradient(135deg,rgb(var(--brand-rgb, 195, 33, 120)),rgb(var(--brand-deep-rgb, 116, 21, 93)));color:#fff;
+        button.gp-btn:last-child{margin-bottom:0;}
+        button.gp-btn:active{transform:scale(.97);}
+        button.gp-btn-primary{background:linear-gradient(135deg,rgb(var(--brand-rgb, 195, 33, 120)),rgb(var(--brand-deep-rgb, 116, 21, 93)));color:#fff;
             box-shadow:0 4px 20px rgba(var(--brand-rgb, 195, 33, 120), .3);}
-        .gp-btn-primary:hover{box-shadow:0 6px 28px rgba(var(--brand-rgb, 195, 33, 120), .5);}
-        .gp-btn-secondary{background:transparent;border:1px solid var(--border);color:rgba(255,255,255,.7);}
-        .gp-btn-secondary:hover{background:var(--surface);color:#fff;}
+        button.gp-btn-primary:hover{box-shadow:0 6px 28px rgba(var(--brand-rgb, 195, 33, 120), .5);}
+        button.gp-btn-secondary{background:transparent;border:1px solid var(--border);color:rgba(255,255,255,.7);}
+        button.gp-btn-secondary:hover{background:var(--surface);color:#fff;}
         .gp-meta-row{font-size:.8rem;color:var(--muted);line-height:1.8;}
         .gp-dev-card{background:var(--surface);border:1px solid var(--border);border-radius:18px;
             padding:16px 20px;display:grid;align-items:center;gap:14px;justify-items: center;
