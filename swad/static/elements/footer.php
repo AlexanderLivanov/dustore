@@ -82,15 +82,15 @@ function getLastCommitInfo(): ?array
 $info = getLastCommitInfo();
 ?>
 <div class="footer">
-    &copy; 2025 DUST STUDIO. Все права защищены.
+    &copy; 2025-2026 ООО "Лаборатория Безумных Проектов". Все права защищены.
     <br>
     <a href="https://vk.com/dgscorp">VKontakte (DGS)</a> .
     <a href="https://vk.com/crazyprojectslab">VKontakte (CPL)</a> .
     <a href="https://t.me/dgscorp">Telegram (DGS)</a> .
     <a href="https://t.me/dustore_official">Telegram (DUSTORE)</a> .
-    <a href="/oferta.txt">Публичная оферта</a> .
-    <a href="/developer-agreement">Соглашение с разработчиком</a>
-    <p class="footer-p">DUSTORE (Dust Store) является собственностью Dust Studio и Crazy Projects Lab. Все торговые марки являются собственностью соответствующих владельцев. НДС включён во все цены, где он применим</p>
+    <a href="/agreement.pdf">Пользовательское соглашение</a> .
+    <a href="/developer_agreement.pdf">Соглашение с разработчиком</a>
+    <p class="footer-p">DUSTORE (Dust Store) является собственностью ООО "Лаборатория Безумных Проектов". Все торговые марки являются собственностью соответствующих владельцев. НДС включён во все цены, где он применим</p>
 
     <?php if ($info && $info['short'] !== ''): ?>
         <p class="footer-p">

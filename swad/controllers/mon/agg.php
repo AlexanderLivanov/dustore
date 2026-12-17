@@ -5,7 +5,7 @@
  *
  *   mon_agg_create($agg, $creds, $p)  → ['id', 'url', 'status', 'raw']
  *   mon_agg_status($agg, $creds, $id) → ['status' => pending|succeeded|canceled|refunded, 'raw']
- *   mon_agg_verify($agg, $creds, $mode) → null | текст ошибки
+ *   mon_agg_verify($agg, $creds, $mode, $p?) → null | текст ошибки
  *
  * Адреса API можно переопределить константами MON_YK_API / MON_TB_API (песочница, тесты).
  */
@@ -123,15 +123,48 @@ function mon_tb_status(string $s): string
     };
 }
 
+/**
+ * Единственное место, где собирается чек Т-Кассы: им пользуются и оплата, и проверка ключей.
+ * $kop — сумма в копейках. $p: email|phone, vat?, taxation?, ffd_version? (должна совпадать с кассой).
+ */
+function mon_tb_receipt(int $kop, string $name, array $p): array
+{
+    $ffd = $p['ffd_version'] ?? '1.05';
+    $item = [
+        'Name'          => $name,
+        'Price'         => $kop,
+        'Quantity'      => 1,
+        'Amount'        => $kop,
+        'Tax'           => ['5' => 'vat5', '7' => 'vat7', '22' => 'vat22'][$p['vat'] ?? 'none'] ?? 'none',
+        'PaymentObject' => 'intellectual_activity',
+        'PaymentMethod' => 'full_prepayment', // при выдаче товара сразу уточнить у бухгалтера: возможно, full_payment
+    ];
+    if ($ffd === '1.2') $item['MeasurementUnit'] = 'шт'; // в ФФД 1.2 единица измерения обязательна
+
+    $receipt = [
+        'FfdVersion' => $ffd,
+        'Taxation'   => $p['taxation'] ?? 'usn_income',
+        'Items'      => [$item],
+    ];
+
+    if (!empty($p['email']))     $receipt['Email'] = $p['email'];
+    elseif (!empty($p['phone'])) $receipt['Phone'] = $p['phone'];
+    else throw new MonAggError('Для чека Т-Касса требуется email или phone');
+
+    return $receipt;
+}
+
 /* ─────────────────────────── Общий интерфейс ─────────────────────────── */
 
 /**
- * $p: amount (₽), description, return_url, notify_url, order (уникальная строка), email?, vat? (none|5|7|22)
+ * $p: amount (₽), description, return_url, notify_url, order (уникальная строка),
+ *     email?, phone? (для Т-Кассы нужен один из них), vat? (none|5|7|22), taxation?, ffd_version?
  */
 function mon_agg_create(string $agg, array $c, array $p): array
 {
     $amount = round((float)$p['amount'], 2);
     $desc = mb_substr($p['description'], 0, 120);
+
     if ($agg === 'yookassa') {
         $body = [
             'amount'       => ['value' => number_format($amount, 2, '.', ''), 'currency' => 'RUB'],
@@ -151,27 +184,22 @@ function mon_agg_create(string $agg, array $c, array $p): array
         $r = mon_yk($c, 'POST', 'payments', $body, 'dst-' . $p['order']);
         return ['id' => $r['id'], 'url' => $r['confirmation']['confirmation_url'] ?? '', 'status' => mon_yk_status($r['status'] ?? ''), 'raw' => $r];
     }
+
     if ($agg === 'tbank') {
-        $params = [
-            'Amount'          => (int)round($amount * 100),     // в копейках
+        $kop = (int)round($amount * 100);
+        $r = mon_tb($c, 'Init', [
+            'Amount'          => $kop,
             'OrderId'         => 'dst-' . $p['order'],
             'Description'     => $desc,
-            'PayType'         => 'O',                           // одностадийная оплата
+            'PayType'         => 'O',
             'SuccessURL'      => $p['return_url'],
             'FailURL'         => $p['return_url'],
             'NotificationURL' => $p['notify_url'],
-        ];
-        if (!empty($p['email'])) {
-            // Tax — значения API Т-Кассы; ставка 22% с 2026 года: сверить актуальное имя (vat22) в документации
-            $tax = ['none' => 'none', '5' => 'vat5', '7' => 'vat7', '22' => 'vat22'][$p['vat'] ?? 'none'] ?? 'none';
-            $params['Receipt'] = ['Email' => $p['email'], 'Taxation' => $p['taxation'] ?? 'usn_income', 'Items' => [[
-                'Name' => $desc, 'Price' => $params['Amount'], 'Quantity' => 1, 'Amount' => $params['Amount'],
-                'Tax' => $tax, 'PaymentObject' => 'intellectual_activity', 'PaymentMethod' => 'full_payment',
-            ]]];
-        }
-        $r = mon_tb($c, 'Init', $params);
+            'Receipt'         => mon_tb_receipt($kop, $desc, $p),
+        ]);
         return ['id' => (string)$r['PaymentId'], 'url' => $r['PaymentURL'] ?? '', 'status' => mon_tb_status($r['Status'] ?? ''), 'raw' => $r];
     }
+
     throw new MonAggError('Агрегатор не поддерживается');
 }
 
@@ -189,10 +217,11 @@ function mon_agg_status(string $agg, array $c, string $id): array
 }
 
 /**
- * Проверка боевых ключей без денег. ЮKassa: GET /me — магазин отвечает и сообщает, тестовый ли он.
- * Т-Касса: создаём платёж на 1 ₽ и сразу отменяем — успешный Init значит, что ключи верны.
+ * Проверка ключей без денег. ЮKassa: GET /me — магазин отвечает и сообщает, тестовый ли он.
+ * Т-Касса: создаём платёж на 1 ₽ с чеком и сразу отменяем — успешный Init значит, что ключи верны.
+ * $p (только Т-Касса): taxation?, ffd_version?, vat? — как у настоящих платежей продавца.
  */
-function mon_agg_verify(string $agg, array $c, string $mode): ?string
+function mon_agg_verify(string $agg, array $c, string $mode, array $p = []): ?string
 {
     try {
         if ($agg === 'yookassa') {
@@ -201,8 +230,20 @@ function mon_agg_verify(string $agg, array $c, string $mode): ?string
             return null;
         }
         if ($agg === 'tbank') {
-            $r = mon_tb($c, 'Init', ['Amount' => 100, 'OrderId' => 'dst-check-' . bin2hex(random_bytes(6)), 'Description' => 'Проверка ключей Dustore', 'PayType' => 'O']);
-            try { mon_tb($c, 'Cancel', ['PaymentId' => (string)$r['PaymentId']]); } catch (MonAggError $e) {}
+            $name = 'Проверка ключей Dustore';
+            $r = mon_tb($c, 'Init', [
+                'Amount'      => 100,
+                'OrderId'     => 'dst-check-' . bin2hex(random_bytes(6)),
+                'Description' => $name,
+                'PayType'     => 'O',
+                'Receipt'     => mon_tb_receipt(100, $name, ['email' => 'check@dustore.ru'] + $p),
+            ]);
+            try {
+                mon_tb($c, 'Cancel', ['PaymentId' => (string)$r['PaymentId']]);
+            } catch (MonAggError $e) {
+                // ключи верны, поэтому проверку не проваливаем, но след оставляем
+                error_log('mon_agg_verify: Cancel ' . $r['PaymentId'] . ': ' . $e->getMessage());
+            }
             return null;
         }
         return 'Агрегатор не поддерживается';

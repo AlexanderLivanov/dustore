@@ -236,9 +236,13 @@ $platformLabels = ['windows'=>'Windows','linux'=>'Linux','macos'=>'macOS','andro
 $platformStr = implode(', ', array_map(fn($p) => $platformLabels[$p] ?? ucfirst($p), $platformsNorm));
 
 $isPaid = ($game['price'] ?? 0) > 0;
-/* Цена для игрока — с инфраструктурным сбором и налоговой надбавкой, если студия их включила */
+/* Цена для игрока = цена разработчика + комиссия платформы (MON_PLATFORM_FEE_PCT от неё).
+   Считает mon_price_breakdown() — та же функция, что и при создании платежа, поэтому
+   карточка, модалка и сумма в банке не расходятся. Суммы в копейках. */
 require_once __DIR__ . '/swad/controllers/mon/lib.php';
-$gpPrice = $isPaid ? mon_public_price($pdo, $game) : 0;
+require_once __DIR__ . '/swad/controllers/mon/price.php';
+$pb      = $isPaid ? mon_price_breakdown($game) : null;
+$gpPrice = $isPaid ? $pb['total'] / 100 : 0;   // ₽, для старых мест, где $gpPrice ещё читают
 
 /* embed=1 — страница грузится в <iframe> (сейчас: правая панель «Моей
    коллекции», library.php). Логика владения/скачивания/цены та же самая —
@@ -427,6 +431,7 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
         .gp-buy-card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;}
         .gp-buy-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px;}
         .gp-price-tag{font-size:2rem;font-weight:800;color:#fff;letter-spacing:-.03em;margin-bottom:14px;}
+        .gp-price-split{font-size:.78rem;color:var(--muted);margin-top:6px;line-height:1.4;}
         .gp-price-free{color:var(--success);}
         .gp-owned-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;
             border-radius:20px;background:rgba(0,255,153,.1);border:1px solid rgba(0,255,153,.2);
@@ -633,11 +638,16 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
                         ?>
                         <?php if ($isPaid && !$isOwned): ?>
                             <div class="gp-buy-head">
-                                <div class="gp-price-tag" style="margin-bottom:0;"><?= number_format($gpPrice, 0, ',', ' ') ?> ₽</div>
+                                <div>
+                                    <div class="gp-price-tag" style="margin-bottom:0;"><?= mon_fmt_rub($pb['total']) ?> ₽</div>
+                                    <div class="gp-price-split">
+                                        Игра <?= mon_fmt_rub($pb['base']) ?> ₽ + комиссия платформы <?= mon_fmt_rub($pb['fee']) ?> ₽ (<?= (int)MON_PLATFORM_FEE_PCT ?>%)
+                                    </div>
+                                </div>
                                 <?php if ($showLikeBtn): ?><?php include(__DIR__ . '/swad/static/elements/gp_like_button.php'); ?><?php endif; ?>
                             </div>
                             <button class="gp-btn gp-btn-primary" onclick="openPaymentModal()">
-                                Купить за <?= number_format($gpPrice, 0, ',', ' ') ?> ₽
+                                Купить за <?= mon_fmt_rub($pb['total']) ?> ₽
                             </button>
                             <?php if (!empty($game['in_subscription'])): ?>
                                 <p class="gp-subscription-note">✔ Включена в подписку</p>

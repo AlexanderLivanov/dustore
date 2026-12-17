@@ -12,8 +12,8 @@
  * Подключение: require_once __DIR__ . '/../swad/controllers/mon/lib.php'; затем mon_schema($pdo).
  */
 
-const MON_OFFER_VERSION = '2026-10-28';
-const MON_BONUS_START   = 100;      // ₽ на счёт при активации, вывести нельзя
+const MON_OFFER_VERSION = '2026-12-03';
+const MON_BONUS_START   = 0;      // ₽ на счёт при активации, вывести нельзя
 const MON_FEE_MIN       = 5;
 const MON_FEE_MAX       = 50;
 const MON_FEE_DEFAULT   = 7;
@@ -177,7 +177,9 @@ function mon_validate(array $in, bool $withBank = true): array
 
     $bank = [];
     if ($withBank) {
-        [$bank, $be] = mon_validate_bank($type, (array)($in['bank'] ?? []), $type === 'ooo' ? ($legal['name'] ?? '') : ($legal['fio'] ?? ''));
+        $bankInput = (array)($in['bank'] ?? []);
+        if ($type !== 'ooo' && empty($bankInput['phone'])) $bankInput['phone'] = $legal['phone'] ?? '';
+        [$bank, $be] = mon_validate_bank($type, $bankInput, $type === 'ooo' ? ($legal['name'] ?? '') : ($legal['fio'] ?? ''));
         foreach ($be as $k => $v) $e['bank.' . $k] = $v;
     }
     return [['type' => $type, 'legal' => $legal, 'tax' => $tax, 'bank' => $bank], $e];
@@ -186,17 +188,26 @@ function mon_validate(array $in, bool $withBank = true): array
 function mon_validate_bank(string $type, array $B, string $recipient): array
 {
     $e = [];
+    $phone = mon_digits($B['phone'] ?? '');
+    if (strlen($phone) === 11 && $phone[0] === '8') $phone[0] = '7';
+    $card = mon_digits($B['card'] ?? '');
     $bank = [
         'bank_name' => trim(mb_substr((string)($B['bank_name'] ?? ''), 0, 150)),
-        'bik'       => mon_digits($B['bik'] ?? ''),
-        'ks'        => mon_digits($B['ks'] ?? ''),
-        'account'   => mon_digits($B['account'] ?? ''),
+        'bik' => mon_digits($B['bik'] ?? ''),
+        'ks' => mon_digits($B['ks'] ?? ''),
+        'account' => mon_digits($B['account'] ?? ''),
         'recipient' => $recipient,
     ];
+    if ($type !== 'ooo') {
+        $bank['phone'] = $phone;
+        $bank['card'] = $card;
+        if (strlen($phone) !== 11 || $phone[0] !== '7') $e['phone'] = 'Телефон для выплат в формате +7…';
+        if (strlen($card) < 16 || strlen($card) > 19) $e['card'] = 'Номер карты — от 16 до 19 цифр';
+    }
     if (mb_strlen($bank['bank_name']) < 3) $e['bank_name'] = 'Название банка';
-    if (!mon_bik_ok($bank['bik']))         $e['bik'] = 'БИК — 9 цифр, начинается с 04';
-    elseif (!mon_ks_ok($bank['ks'], $bank['bik']))           $e['ks'] = 'Корр. счёт не сходится с БИК';
-    elseif (!mon_account_ok($bank['account'], $bank['bik'])) $e['account'] = 'Номер счёта не сходится с БИК — проверьте цифры';
+    if (!mon_bik_ok($bank['bik'])) $e['bik'] = 'БИК — 9 цифр, начинается с 04';
+    if ($type === 'ooo' && !mon_ks_ok($bank['ks'], $bank['bik'])) $e['ks'] = 'Корр. счёт не сходится с БИК';
+    if (!mon_account_ok($bank['account'], $bank['bik'])) $e['account'] = 'Номер счёта не сходится с БИК — проверьте цифры';
     $need = ['ip' => '40802', 'ooo' => '40702', 'npd' => '40817'][$type] ?? '';
     if (!isset($e['account']) && $need && !str_starts_with($bank['account'], $need) && !($type === 'npd' && str_starts_with($bank['account'], '40820'))) {
         $e['account'] = "Для этой формы счёт обычно начинается с {$need}" . ($type === 'npd' ? ' (счёт физлица)' : ' (расчётный счёт)');

@@ -283,7 +283,10 @@ window.MN = (function () {
                 dt.textContent = r[0]; dd.textContent = r[1] || '—';
                 $('#mn-summary dl').append(dt, dd);
             });
-            $('#mn-recipient').textContent = (t === 'ooo' ? g('legal[name]') : g('legal[fio]')) || 'владелец анкеты';
+            var recipient = $('#mn-recipient');
+            if (recipient) {
+                recipient.textContent = (t === 'ooo' ? g('legal[name]') : g('legal[fio]')) || 'владелец анкеты';
+            }
         }
 
         function go(n) {

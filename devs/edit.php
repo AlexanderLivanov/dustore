@@ -101,6 +101,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ajax         = !empty($_POST['ajax']);
         $name         = trim($_POST['name']         ?? '');
         $genre        = trim($_POST['genre']        ?? '');
+        $price_raw    = trim((string)($_POST['price'] ?? ($game['price'] ?? 0)));
+        $price        = is_numeric($price_raw) ? (int)round((float)$price_raw) : -1;
         $short_desc   = trim($_POST['short_description'] ?? '');
         $description  = trim($_POST['description']  ?? '');
         $platforms_on = array_values(array_intersect(array_keys(ED_PLAT), (array)($_POST['platform'] ?? [])));
@@ -115,7 +117,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $icon_path    = $game['icon_url'] ?? '';
 
         $save_err = !csrf_valid() ? 'Сессия устарела — обновите страницу и повторите.'
-                  : ($name === '' ? 'Укажите название игры.' : '');
+                  : ($name === '' ? 'Укажите название игры.'
+                  : ($price < 0 || $price > 9999999 ? 'Укажите корректную цену игры от 0 до 9 999 999 ₽.' : ''));
         if ($save_err !== '') {
             if ($ajax) ed_json(['ok' => false, 'error' => $save_err], 422);
             $error_msg = $save_err;
@@ -167,6 +170,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 UPDATE games SET
                     name              = :name,
                     genre             = :genre,
+                    price             = :price,
                     short_description = :short,
                     description       = :desc,
                     platforms         = :platforms,
@@ -184,7 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     updated_at        = NOW()
                 WHERE id = :id AND developer = :dev
             ")->execute([
-                'name'      => $name,      'genre'    => $genre,
+                'name'      => $name,      'genre'    => $genre, 'price' => $price,
                 'short'     => $short_desc,'desc'     => $description,
                 'platforms' => $platforms, 'release'  => $release_date,
                 'cover'     => $cover_path,'icon'     => $icon_path,
@@ -215,6 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 log_game_diff($conn, $project_id, $studio_id, $logUser, [
     'name'              => [$game['name']              ?? '', $name],
     'genre'             => [$game['genre']             ?? '', $genre],
+    'price'             => [$game['price']             ?? 0, $price],
     'short_description' => [$game['short_description'] ?? '', $short_desc],
     'description'       => [$game['description']       ?? '', $description],
     'platforms'         => [$game['platforms']         ?? '', $platforms],
@@ -719,6 +724,11 @@ if (in_array($mod_status, ['pending','rejected'])):
                     <option<?= $game['age_rating'] === $a ? ' selected' : '' ?>><?= $a ?></option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+            <div class="field">
+                <label>Цена игры, ₽</label>
+                <input type="number" name="price" form="save-form" value="<?= htmlspecialchars((string)($game['price'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" min="0" max="9999999" step="1" required>
+                <small style="display:block;color:var(--tm);font-size:11px;margin-top:4px;">0 ₽ — бесплатная игра</small>
             </div>
             <div class="field col-full">
                 <label>Краткое описание</label>

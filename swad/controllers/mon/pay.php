@@ -10,6 +10,7 @@
  * что прислали в вебхуке или вернули в адресе: так поддельный запрос ничего не «оплатит».
  */
 require_once __DIR__ . '/agg.php';
+require_once __DIR__ . '/price.php';
 
 class MonPayError extends RuntimeException {}
 
@@ -51,7 +52,7 @@ function mon_payment_row(PDO $db, int $id): ?array
  * Покупка игры. Возвращает ['payment_id' (id у агрегатора), 'payment_url', 'order_id'].
  * Бросает MonPayError с понятным игроку текстом.
  */
-function mon_game_checkout(PDO $db, int $gameId, int $userId, string $email): array
+function mon_game_checkout(PDO $db, int $gameId, int $userId, string $email, int $platformTipRub = 0): array
 {
     mon_schema($db);
     $g = $db->prepare("SELECT id, developer, name, price FROM games WHERE id = ? AND status = 'published'");
@@ -66,6 +67,12 @@ function mon_game_checkout(PDO $db, int $gameId, int $userId, string $email): ar
     if (!$ok) throw new MonPayError('Покупка временно недоступна: ' . mb_strtolower($why), 409);
 
     $price = mon_price($p, (float)$game['price'], mon_month_income($db, $studio));
+
+    $maxTip = mon_tip_max((int)round($price['base'] * 100));
+    $tipRub = max(0, min($platformTipRub, $maxTip));
+
+    $price['total'] += $tipRub;
+
     if ($price['fee'] > 0 && mon_balance($db, $studio)['total'] < $price['fee']) {
         throw new MonPayError('Покупка временно недоступна: у разработчика закончился баланс для оплаты инфраструктуры', 409);
     }

@@ -16,6 +16,37 @@ require_once __DIR__ . '/../swad/controllers/csrf.php';
 require_once __DIR__ . '/../swad/controllers/mon/pay.php';
 require_once __DIR__ . '/../swad/controllers/mon/offer.php';
 
+$mn_consent_template_url = '/PUT_CONSENT_TEMPLATE_PATH_HERE';
+
+function mn_consent_schema(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mon_parent_consents (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        studio_id BIGINT UNSIGNED NOT NULL,
+        user_id BIGINT UNSIGNED NOT NULL,
+        stored_name VARCHAR(80) NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        mime_type VARCHAR(100) NOT NULL,
+        file_size INT UNSIGNED NOT NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_mon_parent_consents_studio (studio_id, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function mn_draft_schema(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS mon_form_drafts (
+        studio_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+        payload MEDIUMTEXT NOT NULL,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+function mn_consent_dir(): string
+{
+    return dirname(__DIR__) . '/swad/private/mon-consents';
+}
+
 function mn_back(string $tab = '', array $flash = []): never
 {
     if ($flash) $_SESSION['mon_flash'] = $flash;
@@ -34,6 +65,7 @@ $mn_studio = (int)($_SESSION['studio_id'] ?? 0);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mon']) && $mn_studio && !empty($_SESSION['USERDATA'])) {
     $pdo = (new Database())->connect();
     mon_schema($pdo);
+    mn_consent_schema($pdo);
     $act = (string)$_POST['mon'];
     $tab = preg_replace('/[^a-z]/', '', (string)($_POST['tab'] ?? ''));
     $uid = (int)($_SESSION['USERDATA']['id'] ?? 0);
@@ -44,6 +76,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mon']) && $mn_studio 
 
     if (!csrf_valid()) mn_back($tab, ['err', 'Сессия устарела — обновите страницу и повторите.']);
     if (!$owner)       mn_back($tab, ['err', 'Монетизацию меняет только владелец студии.']);
+
+    if ($act === 'draft_save') {
+        mn_draft_schema($pdo);
+        $profile = mon_profile($pdo, $mn_studio);
+        if (in_array($profile['status'], ['pending', 'active'], true)) {
+            http_response_code(409);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => false, 'message' => 'Анкета уже отправлена.']);
+            exit;
+        }
+        $allowed = [
+            'legal' => ['name', 'fio', 'inn', 'kpp', 'ogrn', 'ogrnip', 'director', 'address', 'email', 'phone'],
+            'tax' => ['system', 'vat'],
+            'bank' => ['card', 'bik', 'bank_name', 'ks', 'account'],
+        ];
+        $draft = ['type' => in_array((string)($_POST['type'] ?? ''), array_keys(MON_TYPES), true) ? (string)$_POST['type'] : ''];
+        foreach ($allowed as $group => $fields) {
+            $draft[$group] = [];
+            $source = (array)($_POST[$group] ?? []);
+            foreach ($fields as $field) {
+                if (isset($source[$field]) && is_scalar($source[$field])) {
+                    $draft[$group][$field] = mb_substr((string)$source[$field], 0, 500);
+                }
+            }
+        }
+        $pdo->prepare("INSERT INTO mon_form_drafts (studio_id, payload) VALUES (?, ?)
+                       ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = NOW()")
+            ->execute([$mn_studio, json_encode($draft, JSON_UNESCAPED_UNICODE)]);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true]);
+        exit;
+    }
+
+    if ($act === 'consent_upload') {
+        $isAjax = strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+        $reply = static function (bool $ok, string $message, array $extra = []) use ($isAjax): never {
+            if ($isAjax) {
+                if (!$ok) http_response_code(400);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => $ok, 'message' => $message] + $extra, JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            mn_back('', [$ok ? 'ok' : 'err', $message]);
+        };
+        mn_consent_schema($pdo);
+        $file = $_FILES['consent_file'] ?? null;
+        if (!$file || !isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) $reply(false, 'Не удалось загрузить файл согласия.');
+        if ((int)$file['size'] <= 0 || (int)$file['size'] > 10 * 1024 * 1024) $reply(false, 'Размер файла должен быть не более 10 МБ.');
+        $original = basename((string)$file['name']);
+        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $allowed = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png'];
+        if (!isset($allowed[$ext])) $reply(false, 'Допустимы только PDF, JPG и PNG.');
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($file['tmp_name']);
+        if ($mime !== $allowed[$ext] && !($ext === 'jpg' && $mime === 'image/pjpeg')) $reply(false, 'Содержимое файла не соответствует его формату.');
+        $dir = mn_consent_dir();
+        if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) $reply(false, 'Не удалось создать каталог хранения.');
+        @file_put_contents($dir . '/.htaccess', "Require all denied\n");
+        @file_put_contents($dir . '/index.php', '<?php http_response_code(404); exit;');
+        $stored = bin2hex(random_bytes(24)) . '.' . $ext;
+        if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $stored)) $reply(false, 'Не удалось сохранить файл.');
+        $pdo->prepare('INSERT INTO mon_parent_consents (studio_id, user_id, stored_name, original_name, mime_type, file_size) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$mn_studio, $uid, $stored, $original, $mime, (int)$file['size']]);
+        $reply(true, 'Согласие законного представителя загружено.', ['name' => $original]);
+    }
     $p = mon_profile($pdo, $mn_studio);
 
     // ── Анкета ──
@@ -60,6 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mon']) && $mn_studio 
         $pdo->prepare("INSERT INTO mon_profiles (studio_id, legal_type, status) VALUES (?, ?, 'pending')
                        ON DUPLICATE KEY UPDATE legal_type = VALUES(legal_type), status = 'pending'")
             ->execute([$mn_studio, $clean['type']]);
+        $pdo->prepare('DELETE FROM mon_form_drafts WHERE studio_id = ?')->execute([$mn_studio]);
         mn_back('', ['ok', 'Анкета отправлена на проверку. Когда включим приём платежей, здесь откроются настройки.']);
     }
     if ($act === 'withdraw' && $p['status'] === 'pending') {
@@ -72,7 +170,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mon']) && $mn_studio 
     // ── Реквизиты: каждое изменение — новая заявка на проверку ──
     if ($act === 'bank') {
         $recipient = $p['legal_type'] === 'ooo' ? ($p['legal']['name'] ?? '') : ($p['legal']['fio'] ?? '');
-        [$bank, $e] = mon_validate_bank($p['legal_type'], (array)($_POST['bank'] ?? []), $recipient);
+        $bankInput = (array)($_POST['bank'] ?? []);
+        if ($p['legal_type'] !== 'ooo' && empty($bankInput['phone'])) $bankInput['phone'] = $p['legal']['phone'] ?? '';
+        [$bank, $e] = mon_validate_bank($p['legal_type'], $bankInput, $recipient);
         if ($e) {
             $_SESSION['mon_form'] = ['in' => $_POST, 'errors' => mn_prefix($e, 'bank.')];
             mn_back('bank', ['err', 'Реквизиты не прошли проверку.']);
@@ -145,6 +245,8 @@ require_once(__DIR__ . '/../swad/fx/boot.php');
 $conn = $db->connect();
 Fx::use($conn);
 mon_schema($conn);
+mn_consent_schema($conn);
+mn_draft_schema($conn);
 
 $stmt = $conn->prepare("SELECT * FROM studios WHERE id = ?");
 $stmt->execute([$studio_id]);
@@ -195,6 +297,9 @@ unset($_SESSION['mon_form']);
 $errs = $form['errors'] ?? [];
 
 $p       = mon_profile($conn, $studio_id);
+$consentStmt = $conn->prepare('SELECT id, original_name, file_size, created_at FROM mon_parent_consents WHERE studio_id = ? ORDER BY id DESC LIMIT 1');
+$consentStmt->execute([$studio_id]);
+$parentConsent = $consentStmt->fetch(PDO::FETCH_ASSOC) ?: null;
 $can     = $is_owner;
 $type    = $p['legal_type'] ?? '';
 $income  = mon_month_income($conn, $studio_id);
@@ -204,11 +309,14 @@ $reqs = $conn->prepare("SELECT * FROM mon_requests WHERE studio_id = ? ORDER BY 
 $reqs->execute([$studio_id]);
 $reqs = $reqs->fetchAll(PDO::FETCH_ASSOC);
 $last_onb  = current(array_filter($reqs, fn($r) => $r['kind'] === 'onboarding')) ?: null;
+$draftStmt = $conn->prepare('SELECT payload FROM mon_form_drafts WHERE studio_id = ? LIMIT 1');
+$draftStmt->execute([$studio_id]);
+$draftPayload = json_decode((string)$draftStmt->fetchColumn(), true) ?: null;
 $bank_reqs = array_values(array_filter($reqs, fn($r) => $r['kind'] === 'bank'));
 $bank_pend = current(array_filter($bank_reqs, fn($r) => $r['status'] === 'pending')) ?: null;
 
 // Данные для анкеты: после ошибки — введённое, иначе последняя заявка, иначе старые поля студии
-$wz = $form['in'] ?? (json_decode((string)($last_onb['payload'] ?? ''), true) ?: [
+$wz = $form['in'] ?? $draftPayload ?? (json_decode((string)($last_onb['payload'] ?? ''), true) ?: [
     'type'  => '',
     'legal' => ['inn' => $pay['INN'] ?? ''],
     'bank'  => ['bank_name' => $pay['bank_name'] ?? '', 'bik' => $pay['BIC'] ?? '', 'account' => $pay['acc_num'] ?? ''],
@@ -221,9 +329,7 @@ $v  = function (string $path, $src = null) use (&$wz) {
 $er = fn(string $k) => isset($errs[$k]) ? '<div class="mn-err">' . htmlspecialchars($errs[$k]) . '</div>' : '';
 $ec = fn(string $k) => isset($errs[$k]) ? ' mn-bad' : '';
 
-$tabs = ['overview' => ['dashboard', 'Обзор'], 'bank' => ['account_balance', 'Реквизиты']];
-if ($type && $type !== 'npd') $tabs['agg'] = ['credit_card', 'Агрегатор'];
-$tabs += ['pricing' => ['sell', 'Цена и сбор'], 'balance' => ['account_balance_wallet', 'Баланс'], 'page' => ['storefront', 'Страница студии']];
+$tabs = ['overview' => ['dashboard', 'Обзор'], 'bank' => ['account_balance', 'Реквизиты'], 'page' => ['storefront', 'Страница студии']];
 $is_active = $p['status'] === 'active';
 $tab = (string)($_GET['tab'] ?? '');
 if (!isset($tabs[$tab])) $tab = $is_active ? 'overview' : 'page';
@@ -259,15 +365,16 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
 <div class="mn-hero">
     <div>
         <div class="mn-hero-title">Подключите продажу игр</div>
-        <div class="mn-hero-sub">Пять шагов: форма, данные, налоги, реквизиты и договор. Мы проверим анкету и включим приём платежей. На счёт для оплаты инфраструктуры сразу начислим <?= MON_BONUS_START ?> ₽.</div>
+        <div class="mn-hero-sub">Пять шагов: форма, данные, налоги, реквизиты и договор. Мы проверим анкету и подключим выплаты.</div>
     </div>
     <span class="material-icons mn-hero-ico">storefront</span>
 </div>
 
-<form method="POST" id="mn-wizard" class="card mn-wizard" novalidate>
+<form method="POST" id="mn-wizard" class="card mn-wizard" data-autosave="<?= $can ? '1' : '0' ?>" novalidate>
     <?= csrf_field() ?>
     <input type="hidden" name="mon" value="apply">
 
+    <div id="mn-draft-status" class="mn-note" aria-live="polite" style="margin-bottom:10px;">Изменения сохраняются автоматически.</div>
     <ol class="mn-steps">
         <li data-step="1">Форма</li><li data-step="2">Данные</li><li data-step="3" data-only="ip ooo">Налоги</li><li data-step="4">Реквизиты</li><li data-step="5">Договор</li>
     </ol>
@@ -277,9 +384,9 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
         <div class="mn-h">Кто будет продавать игры?</div>
         <div class="mn-types">
             <?php foreach ([
-                'ip'  => ['person', 'ИП', 'Свой агрегатор (ЮKassa, Т-Касса). Оплаты идут сразу на ваш расчётный счёт.'],
-                'ooo' => ['apartment', 'ООО', 'Свой агрегатор, оплаты на расчётный счёт компании. Подходит студиям с командой.'],
-                'npd' => ['badge', 'Самозанятый', 'Без агрегатора: оплаты принимает платформа и раз в месяц переводит вам. Налог 4–6%.'],
+                'ip'  => ['person', 'ИП', 'Выплаты на указанные банковские реквизиты.'],
+                'ooo' => ['apartment', 'ООО', 'Выплаты на расчётный счёт организации.'],
+                'npd' => ['badge', 'Самозанятый', 'Выплаты на банковские реквизиты физического лица. Налог 4–6%.'],
             ] as $k => [$ico, $t, $d]): ?>
             <label class="mn-type">
                 <input type="radio" name="type" value="<?= $k ?>"<?= ($wz['type'] ?? '') === $k ? ' checked' : '' ?><?= $can ? '' : ' disabled' ?>>
@@ -339,32 +446,50 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
 
     <!-- 4. Реквизиты -->
     <section class="mn-step" data-step="4" hidden>
-        <div class="mn-h">Счёт для <span data-only="npd">выплат</span><span data-only="ip ooo">оплат и возвратов</span></div>
+        <div class="mn-h">Реквизиты для выплат</div>
         <div class="grid-2">
+            <div class="field" data-only="ip npd"><label>Номер карты</label>
+                <input name="bank[card]" value="<?= $v('bank.card') ?>" inputmode="numeric" autocomplete="cc-number" class="<?= $ec('bank.card') ?>"><?= $er('bank.card') ?></div>
             <div class="field"><label>БИК</label>
                 <input name="bank[bik]" value="<?= $v('bank.bik') ?>" inputmode="numeric" maxlength="9" data-check="bik" class="<?= $ec('bank.bik') ?>"><?= $er('bank.bik') ?></div>
             <div class="field"><label>Банк</label>
                 <input name="bank[bank_name]" value="<?= $v('bank.bank_name') ?>" placeholder="ПАО Сбербанк" class="<?= $ec('bank.bank_name') ?>"><?= $er('bank.bank_name') ?></div>
-            <div class="field"><label>Корреспондентский счёт</label>
+            <div class="field" data-only="ooo"><label>Корреспондентский счёт</label>
                 <input name="bank[ks]" value="<?= $v('bank.ks') ?>" inputmode="numeric" maxlength="20" data-check="ks" class="<?= $ec('bank.ks') ?>"><?= $er('bank.ks') ?></div>
             <div class="field"><label><span data-only="ip ooo">Расчётный счёт</span><span data-only="npd">Счёт физлица</span></label>
                 <input name="bank[account]" value="<?= $v('bank.account') ?>" inputmode="numeric" maxlength="20" data-check="account" class="<?= $ec('bank.account') ?>"><?= $er('bank.account') ?></div>
         </div>
-        <div class="mn-note">Номер счёта проверяется по контрольному ключу вместе с БИК — опечатку увидите сразу. Получатель — <span id="mn-recipient">владелец анкеты</span>.</div>
+        <div class="mn-note">Телефон для выплат указывается в разделе «Данные». Для ИП и самозанятых также нужна карта; банковский счёт и БИК используются для проверки реквизитов.</div>
     </section>
 
     <!-- 5. Договор -->
     <section class="mn-step" data-step="5" hidden>
         <div class="mn-h">Проверьте данные и примите договор</div>
         <div class="mn-summary" id="mn-summary"></div>
-        <?php foreach (MON_TYPES as $k => $_): ?>
-        <div class="mn-offer" data-only="<?= $k ?>"><?= mon_offer_html($k) ?></div>
-        <?php endforeach; ?>
+        <div class="mn-offer">
+            <iframe src="/developer_agreement.pdf" style="width:100%;height:650px;border:1px solid var(--bd);border-radius:10px;" title="Соглашение с разработчиком Dustore"></iframe>
+            <a href="/developer_agreement.pdf" target="_blank" rel="noopener" class="btn btn-g" style="margin-top:12px;">
+                <span class="material-icons">open_in_new</span>Открыть договор в отдельной вкладке
+            </a>
+        </div>
         <label class="mn-accept<?= $ec('offer') ?>">
             <input type="checkbox" name="offer_accept" value="1">
             <span>Я принимаю условия договора-оферты (редакция <?= MON_OFFER_VERSION ?>) и согласен на обработку персональных данных</span>
         </label>
         <?= $er('offer') ?>
+        <div class="mn-consent" style="margin-top:20px;padding:14px;border:1px solid var(--bd);border-radius:10px;">
+            <div class="mn-h">Если разработчик несовершеннолетний</div>
+            <p>Загрузите письменное согласие родителя или другого законного представителя на заключение и исполнение договора с Dustore. Проверка и загрузка паспорта разработчика не требуются.</p>
+            <a class="btn btn-g" href="<?= htmlspecialchars($mn_consent_template_url) ?>" target="_blank" rel="noopener"><span class="material-icons">download</span>Скачать шаблон согласия</a>
+            <div class="mn-note" id="mn-consent-status" aria-live="polite"><?php if ($parentConsent): ?>Загружено: <?= htmlspecialchars($parentConsent['original_name']) ?> · <?= date('d.m.Y H:i', strtotime($parentConsent['created_at'])) ?><?php else: ?>Согласие пока не загружено. Его можно добавить отдельно, если разработчик несовершеннолетний.<?php endif; ?></div>
+            <?php if ($can): ?>
+            <div class="mn-consent-upload">
+                <input type="file" name="consent_file" form="mn-consent-upload" accept=".pdf,.jpg,.jpeg,.png" required>
+                <button type="submit" form="mn-consent-upload" class="btn btn-g"><span class="material-icons">upload_file</span>Загрузить согласие</button>
+                <small>PDF, JPG или PNG, до 10 МБ.</small>
+            </div>
+            <?php endif; ?>
+        </div>
     </section>
 
     <div class="mn-nav">
@@ -372,6 +497,10 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
         <button type="button" class="btn btn-p" id="mn-next">Далее<span class="material-icons">arrow_forward</span></button>
         <button type="submit" class="btn btn-p" id="mn-submit" hidden<?= $can ? '' : ' disabled' ?>><span class="material-icons">send</span>Принимаю условия и отправляю анкету</button>
     </div>
+</form>
+<form id="mn-consent-upload" method="POST" enctype="multipart/form-data" hidden>
+    <?= csrf_field() ?>
+    <input type="hidden" name="mon" value="consent_upload">
 </form>
 
 <?php elseif ($p['status'] === 'pending'): /* ═══════════ НА ПРОВЕРКЕ ═══════════ */
@@ -423,11 +552,6 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
             <div class="stat-label"><?= $sell_ok ? 'игроки могут покупать ваши игры' : htmlspecialchars($sell_why) ?></div>
         </div>
         <div class="stat-card">
-            <div class="stat-icon"><span class="material-icons">account_balance_wallet</span></div>
-            <div class="stat-num"><?= mon_money($balance['total']) ?></div>
-            <div class="stat-label">баланс для сбора · бонус <?= mon_money($balance['bonus']) ?></div>
-        </div>
-        <div class="stat-card">
             <div class="stat-icon"><span class="material-icons">trending_up</span></div>
             <div class="stat-num"><?= mon_money($income) ?></div>
             <div class="stat-label">доход в этом месяце</div>
@@ -435,7 +559,7 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
         <div class="stat-card">
             <div class="stat-icon"><span class="material-icons">percent</span></div>
             <div class="stat-num"><?= mon_fee_pct($p, $income) ?>%</div>
-            <div class="stat-label">сбор · платит <?= $p['fee_payer'] === 'dev' ? 'разработчик' : 'игрок' ?></div>
+            <div class="stat-label">инфраструктурный сбор</div>
         </div>
     </div>
 
@@ -453,14 +577,12 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
         </div>
         <div class="card">
             <div class="card-title"><span class="material-icons">checklist</span>Что осталось</div>
-            <?php $steps = $type === 'npd'
-                ? [['Анкета одобрена', true], ['Приём платежей включён', !empty($p['payments_enabled'])], ['На балансе есть средства для сбора', $balance['total'] > 0]]
-                : [['Анкета одобрена', true], ['Выбран агрегатор', !empty($p['agg'])], ['Тестовая оплата прошла', !empty($p['agg_test_ok'])],
-                   ['Боевые ключи проверены', !empty($p['agg_live_ok'])], ['На балансе есть средства для сбора', $balance['total'] > 0]]; ?>
+            <div class="mn-note">Разработчик задаёт цену игры. Инфраструктурный сбор Dustore рассчитывается отдельно — его плательщик и ставка указаны в действующих настройках оплаты. При включённой налоговой надбавке она также учитывается в итоговой цене.</div>
+            <div class="mn-note" style="margin-top:12px;">Условия работы платформы и выплаты разработчикам:</div>
             <ul class="mn-check">
-                <?php foreach ($steps as [$t, $ok]): ?><li class="<?= $ok ? 'ok' : '' ?>"><span class="material-icons"><?= $ok ? 'check_circle' : 'radio_button_unchecked' ?></span><?= $t ?></li><?php endforeach; ?>
+                <li><a href="https://dustore.ru/developer_agreement.pdf" target="_blank" rel="noopener">Договор с разработчиком</a></li>
+                <li><a href="https://dustore.ru/agreement.pdf" target="_blank" rel="noopener">Пользовательское соглашение</a></li>
             </ul>
-            <?php if ($type !== 'npd' && empty($p['agg_live_ok'])): ?><a href="?tab=agg" class="btn btn-p" style="margin-top:6px;"><span class="material-icons">credit_card</span>Подключить агрегатора</a><?php endif; ?>
         </div>
     </div>
 </section>
@@ -472,24 +594,40 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
             <div class="card-title"><span class="material-icons">account_balance</span>Действующие реквизиты</div>
             <dl class="mn-dl">
                 <dt>Получатель</dt><dd><?= htmlspecialchars($p['bank']['recipient'] ?? $legal_name) ?></dd>
+                <?php if ($type !== 'ooo'): ?>
+                <dt>Телефон</dt><dd><?= htmlspecialchars($p['bank']['phone'] ?? ($p['legal']['phone'] ?? '')) ?></dd>
+                <dt>Карта</dt><dd><?= htmlspecialchars(mn_mask($p['bank']['card'] ?? '')) ?></dd>
+                <?php else: ?>
+                <dt>ИНН</dt><dd><?= htmlspecialchars($p['legal']['inn'] ?? '') ?></dd>
+                <dt>КПП</dt><dd><?= htmlspecialchars($p['legal']['kpp'] ?? '') ?></dd>
+                <dt>ОГРН</dt><dd><?= htmlspecialchars($p['legal']['ogrn'] ?? '') ?></dd>
+                <dt>Юридический адрес</dt><dd><?= htmlspecialchars($p['legal']['address'] ?? '') ?></dd>
+                <dt>Руководитель</dt><dd><?= htmlspecialchars($p['legal']['director'] ?? '') ?></dd>
+                <?php endif; ?>
                 <dt>Банк</dt><dd><?= htmlspecialchars($p['bank']['bank_name'] ?? '') ?></dd>
                 <dt>БИК</dt><dd><?= htmlspecialchars($p['bank']['bik'] ?? '') ?></dd>
-                <dt>Корр. счёт</dt><dd><?= htmlspecialchars($p['bank']['ks'] ?? '') ?></dd>
-                <dt>Счёт</dt><dd><?= htmlspecialchars($p['bank']['account'] ?? '') ?></dd>
+                <?php if ($type === 'ooo'): ?><dt>Корр. счёт</dt><dd><?= htmlspecialchars($p['bank']['ks'] ?? '') ?></dd><?php endif; ?>
+                <dt>Счёт</dt><dd><?= htmlspecialchars(mn_mask($p['bank']['account'] ?? '')) ?></dd>
             </dl>
             <?php if ($bank_pend): $bp = json_decode($bank_pend['payload'], true)['bank'] ?? []; ?>
             <div class="alert alert-warn" style="margin:14px 0 0;"><span class="material-icons">hourglass_top</span>
-                <div>На проверке новый счёт <?= htmlspecialchars(mn_mask($bp['account'] ?? '')) ?> в <?= htmlspecialchars($bp['bank_name'] ?? '') ?>. До одобрения действуют эти реквизиты.</div></div>
+                <div>Новые реквизиты отправлены на проверку. До одобрения действуют прежние.</div></div>
             <?php endif; ?>
         </div>
         <form method="POST" class="card">
             <?= csrf_field() ?><input type="hidden" name="mon" value="bank"><input type="hidden" name="tab" value="bank">
             <div class="card-title"><span class="material-icons">edit</span>Изменить реквизиты</div>
-            <div class="mn-note" style="margin-top:-6px;margin-bottom:12px;">Каждое изменение проверяем вручную — так никто не подменит счёт для выплат.</div>
+            <div class="mn-note" style="margin-top:-6px;margin-bottom:12px;">Каждое изменение проверяем вручную — так никто не подменит реквизиты для выплат.</div>
             <?php $bv = fn($k) => $v('bank.' . $k, $form['in'] ?? ['bank' => $p['bank']]); ?>
+            <?php if ($type !== 'ooo'): ?>
+            <div class="field"><label>Телефон для выплат</label><input name="bank[phone]" value="<?= $bv('phone') ?: htmlspecialchars($p['legal']['phone'] ?? '') ?>" inputmode="tel" placeholder="+7 900 000-00-00" class="<?= $ec('bank.phone') ?>"><?= $er('bank.phone') ?></div>
+            <div class="field"><label>Номер карты</label><input name="bank[card]" value="<?= $bv('card') ?>" inputmode="numeric" autocomplete="cc-number" class="<?= $ec('bank.card') ?>"><?= $er('bank.card') ?></div>
+            <?php endif; ?>
             <div class="field"><label>БИК</label><input name="bank[bik]" value="<?= $bv('bik') ?>" maxlength="9" inputmode="numeric" data-check="bik" class="<?= $ec('bank.bik') ?>"><?= $er('bank.bik') ?></div>
             <div class="field"><label>Банк</label><input name="bank[bank_name]" value="<?= $bv('bank_name') ?>" class="<?= $ec('bank.bank_name') ?>"><?= $er('bank.bank_name') ?></div>
+            <?php if ($type === 'ooo'): ?>
             <div class="field"><label>Корр. счёт</label><input name="bank[ks]" value="<?= $bv('ks') ?>" maxlength="20" inputmode="numeric" data-check="ks" class="<?= $ec('bank.ks') ?>"><?= $er('bank.ks') ?></div>
+            <?php endif; ?>
             <div class="field"><label>Счёт</label><input name="bank[account]" value="<?= $bv('account') ?>" maxlength="20" inputmode="numeric" data-check="account" class="<?= $ec('bank.account') ?>"><?= $er('bank.account') ?></div>
             <button class="btn btn-p"<?= $can ? '' : ' disabled' ?>><span class="material-icons">send</span>Отправить на проверку</button>
         </form>
@@ -508,205 +646,8 @@ function mn_mask(string $acc): string { return strlen($acc) > 8 ? substr($acc, 0
     <?php endif; ?>
 </section>
 
-<?php if ($type !== 'npd'): /* ─────────── Агрегатор ─────────── */
-    $agg = $p['agg'] ?? '';
-    $hook = $agg ? mon_notify_url($studio_id, $agg) : '';
-    $test_ok = !empty($p['agg_test_ok']);
-    $live_ok = !empty($p['agg_live_ok']);
-    // несекретные поля (shopId, TerminalKey) показываем из сохранённых ключей; секреты — никогда
-    $saved_creds = ['test' => mon_decrypt($p['agg_test'] ?? null) ?: [], 'live' => mon_decrypt($p['agg_live'] ?? null) ?: []];
-    $cin = $form['in']['creds'] ?? [];
-    foreach (['test', 'live'] as $m_) $cin[$m_] = ($cin[$m_] ?? []) + array_diff_key($saved_creds[$m_], ['secret' => 1, 'password' => 1]);
-?>
-<section class="mn-pane" data-tab="agg"<?= $tab === 'agg' ? '' : ' hidden' ?>>
-    <form method="POST" class="mn-aggs">
-        <?= csrf_field() ?><input type="hidden" name="mon" value="agg_select"><input type="hidden" name="tab" value="agg">
-        <?php foreach (MON_AGGS as $k => $a): ?>
-        <button name="agg" value="<?= $k ?>" class="mn-agg<?= $agg === $k ? ' on' : '' ?>"<?= ($a['active'] && $can) ? '' : ' disabled' ?>
-                <?= ($agg && $agg !== $k && $live_ok) ? 'onclick="return confirm(\'Сменить агрегатора? Ключи текущего удалятся, продажи остановятся до подключения нового.\')"' : '' ?>>
-            <b><?= $a['label'] ?></b>
-            <small><?= $agg === $k ? ($live_ok ? 'подключена' : 'выбрана') : ($a['active'] ? 'выбрать' : 'скоро') ?></small>
-        </button>
-        <?php endforeach; ?>
-    </form>
-    <div class="mn-note" style="margin:-4px 0 14px;">Подключается только один агрегатор. Оплаты за игры идут на ваш счёт напрямую — платформа не держит ваши деньги.</div>
-
-    <?php if ($agg): $fields = MON_AGGS[$agg]['fields']; ?>
-    <div class="ed-cols-mn">
-        <form method="POST" class="card mn-agg-step<?= $test_ok ? ' done' : '' ?>">
-            <?= csrf_field() ?><input type="hidden" name="mon" value="agg_test"><input type="hidden" name="tab" value="agg">
-            <div class="card-title"><span class="mn-num">1</span>Тестовые ключи и тестовая оплата</div>
-            <div class="mn-note" style="margin:-6px 0 12px;">
-                <?= $agg === 'yookassa'
-                    ? 'В ЮKassa создайте тестовый магазин: «Магазины → Тестовый магазин». Ключ API берётся в «Интеграция → Ключи API» и начинается с test_.'
-                    : 'В кабинете Т-Бизнеса откройте «Интернет-эквайринг → Магазины → Терминалы» и возьмите тестовый терминал (…DEMO) и его пароль.' ?>
-            </div>
-            <?php foreach ($fields as $f => $label): $secret = in_array($f, ['secret', 'password'], true); ?>
-            <div class="field"><label><?= $label ?></label>
-                <input name="creds[<?= $f ?>]" <?= $secret ? 'type="password" autocomplete="new-password" placeholder="' . (!empty($p['agg_test']) ? 'сохранён — введите заново, чтобы сменить' : '') . '"' : 'value="' . htmlspecialchars((string)($cin['test'][$f] ?? '')) . '"' ?>
-                       class="<?= $ec("creds.test.$f") ?>"><?= $er("creds.test.$f") ?></div>
-            <?php endforeach; ?>
-            <div class="mn-row">
-                <button class="btn btn-g"<?= $can ? '' : ' disabled' ?>><span class="material-icons">key</span>Сохранить тестовые ключи</button>
-                <?php if (!empty($p['agg_test'])): ?>
-                <button type="button" class="btn btn-p" id="mn-testpay"<?= $can ? '' : ' disabled' ?>><span class="material-icons">play_arrow</span><?= $test_ok ? 'Повторить' : 'Провести' ?> тестовую оплату · <?= MON_TEST_AMOUNT ?> ₽</button>
-                <?php endif; ?>
-            </div>
-            <div class="mn-test-state" id="mn-test-state">
-                <?php if ($test_ok): ?><span class="material-icons" style="color:var(--ok);">check_circle</span>Тестовая оплата прошла <?= date('d.m.Y H:i', strtotime($p['agg_test_ok'])) ?>
-                <?php elseif (!empty($p['agg_test'])): ?><span class="material-icons">info</span>Откроется страница оплаты. Оплатите тестовой картой <?= $agg === 'yookassa' ? '5555 5555 5555 4477, срок любой в будущем, CVC любой' : 'из документации Т-Кассы' ?>.<?php endif; ?>
-            </div>
-        </form>
-
-        <form method="POST" class="card mn-agg-step<?= $live_ok ? ' done' : '' ?><?= $test_ok ? '' : ' locked' ?>">
-            <?= csrf_field() ?><input type="hidden" name="mon" value="agg_live"><input type="hidden" name="tab" value="agg">
-            <div class="card-title"><span class="mn-num">2</span>Боевые ключи</div>
-            <div class="mn-note" style="margin:-6px 0 12px;"><?= $test_ok ? 'Проверим ключи без списания денег и включим приём оплат за игры.' : 'Откроется после тестовой оплаты.' ?></div>
-            <?php foreach ($fields as $f => $label): $secret = in_array($f, ['secret', 'password'], true); ?>
-            <div class="field"><label><?= $label ?></label>
-                <input name="creds[<?= $f ?>]" <?= $secret ? 'type="password" autocomplete="new-password" placeholder="' . ($live_ok ? 'сохранён — введите заново, чтобы сменить' : '') . '"' : 'value="' . htmlspecialchars((string)($cin['live'][$f] ?? '')) . '"' ?>
-                       class="<?= $ec("creds.live.$f") ?>"<?= $test_ok && $can ? '' : ' disabled' ?>><?= $er("creds.live.$f") ?></div>
-            <?php endforeach; ?>
-            <button class="btn btn-p"<?= $test_ok && $can ? '' : ' disabled' ?>><span class="material-icons">verified</span>Проверить и включить</button>
-            <?php if ($live_ok): ?><div class="mn-test-state"><span class="material-icons" style="color:var(--ok);">check_circle</span>Подключено <?= date('d.m.Y H:i', strtotime($p['agg_live_ok'])) ?></div><?php endif; ?>
-        </form>
-    </div>
-
-    <div class="ed-cols-mn" style="margin-top:14px;">
-        <div class="card">
-            <div class="card-title"><span class="material-icons">webhook</span>Уведомления об оплатах</div>
-            <?php if ($agg === 'yookassa'): ?>
-            <div class="mn-note" style="margin:-6px 0 10px;">Вставьте адрес в ЮKassa: «Интеграция → HTTP-уведомления», события payment.succeeded и payment.canceled. Без него статус проверяется, когда игрок возвращается на сайт.</div>
-            <input class="mn-copy" readonly value="<?= htmlspecialchars($hook) ?>" onclick="this.select()">
-            <?php else: ?>
-            <div class="mn-note" style="margin:-6px 0 0;">Т-Касса получает адрес уведомлений в каждом платеже сама — настраивать ничего не нужно.</div>
-            <?php endif; ?>
-        </div>
-        <form method="POST" class="card">
-            <?= csrf_field() ?><input type="hidden" name="mon" value="receipt"><input type="hidden" name="tab" value="agg">
-            <div class="card-title"><span class="material-icons">receipt_long</span>Чеки 54-ФЗ</div>
-            <label class="mn-switch"><input type="checkbox" name="send_receipt" value="1"<?= !empty($p['send_receipt']) ? ' checked' : '' ?> onchange="this.form.requestSubmit()"<?= $can ? '' : ' disabled' ?>>
-                <span class="mn-switch-ui"></span><span>Передавать чек агрегатору</span></label>
-            <div class="mn-note">Включите, если чеки пробивает касса агрегатора («Чеки от ЮKassa», касса Т-Бизнеса). Если у вас своя касса — выключите.</div>
-        </form>
-    </div>
-    <?php endif; ?>
-</section>
-<?php endif; ?>
-
-<!-- ─────────── Цена и сбор ─────────── -->
-<?php $suggest = mon_tax_suggest($p); $free_ok = $income < MON_FEE_FREE_UPTO; ?>
-<section class="mn-pane" data-tab="pricing"<?= $tab === 'pricing' ? '' : ' hidden' ?>>
-    <form method="POST" class="ed-cols-mn" id="mn-pricing">
-        <?= csrf_field() ?><input type="hidden" name="mon" value="pricing"><input type="hidden" name="tab" value="pricing">
-        <div class="card">
-            <div class="card-title"><span class="material-icons">percent</span>Инфраструктурный сбор</div>
-            <div class="mn-note" style="margin:-6px 0 12px;">Доля платформы с каждой покупки: витрина, хранение и доставка билдов, обработка оплат. Списывается с вашего баланса.</div>
-
-            <div class="mn-sub">Кто платит сбор</div>
-            <div class="mn-seg">
-                <label><input type="radio" name="fee_payer" value="player"<?= $p['fee_payer'] !== 'dev' ? ' checked' : '' ?>><span>Игрок — прибавляем к цене</span></label>
-                <label><input type="radio" name="fee_payer" value="dev"<?= $p['fee_payer'] === 'dev' ? ' checked' : '' ?>><span>Разработчик — цена не меняется</span></label>
-            </div>
-
-            <div class="mn-sub">Ставка <b id="mn-fee-val"><?= (int)$p['fee_pct'] ?>%</b></div>
-            <input type="range" name="fee_pct" min="<?= MON_FEE_MIN ?>" max="<?= MON_FEE_MAX ?>" step="1" value="<?= (int)$p['fee_pct'] ?>" class="mn-range" id="mn-fee">
-            <div class="mn-range-lbl"><span><?= MON_FEE_MIN ?>%</span><span><?= MON_FEE_MAX ?>%</span></div>
-
-            <label class="mn-switch<?= $free_ok ? '' : ' off' ?>">
-                <input type="checkbox" name="fee_off" value="1" id="mn-fee-off"<?= !empty($p['fee_off']) ? ' checked' : '' ?><?= $free_ok ? '' : ' disabled' ?>>
-                <span class="mn-switch-ui"></span><span>Отключить сбор</span>
-            </label>
-            <div class="mn-note">Можно, пока доход за месяц меньше <?= mon_money(MON_FEE_FREE_UPTO) ?>. Сейчас: <?= mon_money($income) ?><?= $free_ok ? '' : ' — порог пройден, сбор включён до конца месяца' ?>.</div>
-        </div>
-
-        <div class="card">
-            <div class="card-title"><span class="material-icons">account_balance</span>Налог продавца в цене</div>
-            <div class="mn-note" style="margin:-6px 0 12px;">Прибавляем к цене ваш налог, чтобы после его уплаты у вас осталась полная цена игры. Считаем «изнутри»: итог = подытог ÷ (1 − ставка).</div>
-            <label class="mn-switch">
-                <input type="checkbox" name="tax_on" value="1" id="mn-tax-on"<?= !empty($p['tax_on']) ? ' checked' : '' ?>>
-                <span class="mn-switch-ui"></span><span>Прибавлять налог к цене</span>
-            </label>
-            <div class="mn-sub">Ставка <b id="mn-tax-val"><?= (int)$p['tax_pct'] ?>%</b>
-                <button type="button" class="mn-link" id="mn-tax-suggest" data-v="<?= (int)$suggest ?>">для вашего режима ≈ <?= (int)$suggest ?>%</button></div>
-            <input type="range" name="tax_pct" min="<?= MON_TAX_MIN ?>" max="<?= MON_TAX_MAX ?>" step="1" value="<?= (int)$p['tax_pct'] ?>" class="mn-range" id="mn-tax">
-            <div class="mn-range-lbl"><span><?= MON_TAX_MIN ?>%</span><span><?= MON_TAX_MAX ?>%</span></div>
-        </div>
-
-        <div class="card col-span">
-            <div class="card-title"><span class="material-icons">calculate</span>Как это увидит игрок</div>
-            <div class="mn-calc">
-                <div class="field" style="margin:0;"><label>Цена игры</label><input type="number" id="mn-ex" value="100" min="0" step="10"></div>
-                <div class="mn-calc-out" id="mn-calc-out"></div>
-            </div>
-            <div class="mn-row" style="margin-top:14px;">
-                <button class="btn btn-p"<?= $can ? '' : ' disabled' ?>><span class="material-icons">save</span>Сохранить</button>
-                <span class="mn-note">Новые цены сразу появятся на витрине.</span>
-            </div>
-        </div>
-    </form>
-</section>
-
-<!-- ─────────── Баланс ─────────── -->
-<?php
-$ledger = $conn->prepare("SELECT * FROM mon_ledger WHERE studio_id = ? ORDER BY id DESC LIMIT 20");
-$ledger->execute([$studio_id]);
-$ledger = $ledger->fetchAll(PDO::FETCH_ASSOC);
-$gp = $conn->prepare("SELECT ROUND(AVG(price)) FROM games WHERE developer = ? AND price > 0");
-$gp->execute([$studio_id]);
-$avg_price = (int)($gp->fetchColumn() ?: 100);
-?>
-<section class="mn-pane" data-tab="balance"<?= $tab === 'balance' ? '' : ' hidden' ?>>
-    <div class="ed-cols-mn">
-        <div class="card">
-            <div class="card-title"><span class="material-icons">account_balance_wallet</span>Баланс для сбора</div>
-            <div class="mn-big"><?= mon_money($balance['total']) ?></div>
-            <dl class="mn-dl">
-                <dt>Бонус</dt><dd><?= mon_money($balance['bonus']) ?> <span class="mn-muted">— расходуется первым, не выводится</span></dd>
-                <dt>Пополнения</dt><dd><?= mon_money($balance['cash']) ?></dd>
-            </dl>
-            <div class="mn-sub" style="margin-top:14px;">Пополнить</div>
-            <div class="mn-row">
-                <input type="number" class="mn-input" id="mn-topup" min="100" step="100" value="500" style="max-width:140px;">
-                <button type="button" class="btn btn-p" disabled title="Скоро"><span class="material-icons">add_card</span>Пополнить</button>
-            </div>
-            <div class="mn-note">Оплата пополнения на счёт платформы появится в следующем обновлении.</div>
-        </div>
-
-        <div class="card">
-            <div class="card-title"><span class="material-icons">calculate</span>Сколько нужно на месяц</div>
-            <div class="grid-2">
-                <div class="field"><label>Цена игры, ₽</label><input type="number" id="mn-bc-price" value="<?= $avg_price ?>" min="0" step="10"></div>
-                <div class="field"><label>Продаж в месяц</label><input type="number" id="mn-bc-qty" value="50" min="0" step="10"></div>
-            </div>
-            <div class="mn-calc-out" id="mn-bc-out"></div>
-        </div>
-    </div>
-
-    <div class="card" style="margin-top:14px;">
-        <div class="card-title"><span class="material-icons">receipt</span>Движение по счёту</div>
-        <?php if (!$ledger): ?><div class="mn-note">Пока пусто.</div><?php else: ?>
-        <table class="mn-table">
-            <tr><th>Дата</th><th>Операция</th><th>Счёт</th><th style="text-align:right;">Сумма</th></tr>
-            <?php foreach ($ledger as $l): ?>
-            <tr><td><?= date('d.m.Y H:i', strtotime($l['created_at'])) ?></td><td><?= htmlspecialchars($l['note'] ?: $l['kind']) ?></td>
-                <td><?= $l['bucket'] === 'bonus' ? 'бонус' : 'пополнения' ?></td>
-                <td style="text-align:right;color:<?= $l['amount'] < 0 ? 'var(--err)' : 'var(--ok)' ?>;"><?= ($l['amount'] > 0 ? '+' : '') . mon_money((float)$l['amount']) ?></td></tr>
-            <?php endforeach; ?>
-        </table>
-        <?php endif; ?>
-    </div>
-</section>
 <?php endif; /* active */ ?>
 
-<?php
-/* ─────────── Страница студии: донаты, закрытая комната, ссылки ─────────── */
-$fxCan   = FxAuth::isStudioOwner($studio_id, (int)$user_id);
-$fxMon   = FxMonet::get($studio_id);
-$fxLinks = FxMonet::links($studio_id) ?: FxStats::feedback($pay);   // ещё ничего не сохраняли — то, что уже видят посетители из карточки студии
-$fxLinks = array_map(static fn($l) => ['label' => $l['label'], 'url' => preg_replace('#^mailto:#', '', (string)$l['url'])], $fxLinks);
-$fxLinks = array_slice(array_pad($fxLinks, max(count($fxLinks) + 1, 3), ['label' => '', 'url' => '']), 0, 8);
-?>
 <section class="mn-pane" data-tab="page"<?= $tab === 'page' ? '' : ' hidden' ?>>
 <div style="display:flex;align-items:center;gap:10px;margin:<?= $is_active ? '0' : '28px' ?> 0 12px;">
     <span class="material-icons" style="color:var(--p);">storefront</span>
@@ -807,6 +748,104 @@ $fxLinks = array_slice(array_pad($fxLinks, max(count($fxLinks) + 1, 3), ['label'
                            array_combine(array_keys(mon_tax_systems('ip')), array_keys(mon_tax_systems('ip')))),
     ], JSON_UNESCAPED_UNICODE) ?>;
     window.MN && MN.init(CFG);
+
+    var wizard = document.getElementById('mn-wizard');
+    var draftStatus = document.getElementById('mn-draft-status');
+    if (wizard && wizard.dataset.autosave === '1') {
+        var draftTimer = null;
+        var draftRunning = false;
+        var draftQueued = false;
+        var wizardSubmitting = false;
+
+        var saveDraft = async function () {
+            if (draftRunning) {
+                draftQueued = true;
+                return;
+            }
+            draftRunning = true;
+            var fd = new FormData(wizard);
+            fd.set('mon', 'draft_save');
+            fd.delete('offer_accept');
+            if (draftStatus) draftStatus.textContent = 'Сохраняю черновик…';
+            try {
+                var response = await fetch(window.location.pathname, {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                    headers: {'X-Requested-With': 'XMLHttpRequest'}
+                });
+                var result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.message || 'Не удалось сохранить черновик.');
+                if (draftStatus) draftStatus.textContent = 'Черновик сохранён';
+            } catch (error) {
+                if (draftStatus) draftStatus.textContent = error.message || 'Ошибка сохранения черновика';
+            } finally {
+                draftRunning = false;
+                if (draftQueued) {
+                    draftQueued = false;
+                    saveDraft();
+                }
+            }
+        };
+
+        var scheduleDraft = function (delay) {
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(saveDraft, delay);
+        };
+
+        wizard.addEventListener('input', function () { scheduleDraft(650); });
+        wizard.addEventListener('change', function () { scheduleDraft(250); });
+        wizard.addEventListener('click', function (event) {
+            if (event.target.closest('#mn-next, #mn-prev')) scheduleDraft(100);
+        });
+        wizard.addEventListener('submit', function () {
+            wizardSubmitting = true;
+            clearTimeout(draftTimer);
+        });
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden && !wizardSubmitting) {
+                clearTimeout(draftTimer);
+                var data = new FormData(wizard);
+                data.set('mon', 'draft_save');
+                data.delete('offer_accept');
+                navigator.sendBeacon(window.location.pathname, data);
+            }
+        });
+    }
+
+    var consentForm = document.getElementById('mn-consent-upload');
+    var consentInput = document.querySelector('input[name="consent_file"]');
+    var consentStatus = document.getElementById('mn-consent-status');
+    var consentButton = consentForm && document.querySelector('[form="mn-consent-upload"][type="submit"]');
+    if (consentForm && consentInput) {
+        consentForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!consentInput.files || !consentInput.files.length) {
+                if (consentStatus) consentStatus.textContent = 'Сначала выберите файл.';
+                return;
+            }
+            var data = new FormData(consentForm);
+            if (!data.has('consent_file')) data.append('consent_file', consentInput.files[0]);
+            if (consentButton) consentButton.disabled = true;
+            if (consentStatus) consentStatus.textContent = 'Загружаю согласие…';
+            try {
+                var response = await fetch(window.location.pathname, {
+                    method: 'POST',
+                    body: data,
+                    credentials: 'same-origin',
+                    headers: {'X-Requested-With': 'XMLHttpRequest'}
+                });
+                var result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.message || 'Не удалось загрузить файл.');
+                if (consentStatus) consentStatus.textContent = 'Загружено: ' + result.name;
+                consentInput.value = '';
+            } catch (error) {
+                if (consentStatus) consentStatus.textContent = error.message || 'Ошибка загрузки согласия.';
+            } finally {
+                if (consentButton) consentButton.disabled = false;
+            }
+        });
+    }
 })();
 </script>
 <?php require_once(__DIR__ . '/includes/footer.php'); ?>

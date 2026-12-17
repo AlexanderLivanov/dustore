@@ -23,7 +23,7 @@ require_once('swad/controllers/game.php');
 
 const WP_BASE_DIR       = __DIR__ . '/webplayerdata';
 const WP_BASE_URL       = '/webplayerdata';
-const WP_TTL_HOURS      = 6;            // через сколько чистим неиспользуемое
+const WP_TTL_HOURS      = 1;            // через сколько чистим неиспользуемое
 const WP_MAX_ZIP_BYTES  = 700 * 1024 * 1024;
 const WP_MAX_UNPACKED   = 2000 * 1024 * 1024;
 const WP_MAX_ENTRIES    = 20000;
@@ -495,7 +495,7 @@ function wp_prepare(int $id, array $game): array
 function wp_cleanup(): void
 {
     if (!is_dir(WP_BASE_DIR)) return;
-    $ttl = time() - WP_TTL_HOURS * 3600;
+    $ttl = time() - WP_TTL_HOURS * 600;
     foreach (scandir(WP_BASE_DIR) ?: [] as $d) {
         if ($d === '.' || $d === '..' || !ctype_digit($d)) continue;
         $full = WP_BASE_DIR . '/' . $d;
