@@ -25,7 +25,7 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 $ctx = acl_ctx($pdo);
 if (empty($ctx['studios'])) {
-    header('Location: /devs/create-studio');
+    header('Location: https://dev.dustore.ru/studio/new');
     exit;
 }
 

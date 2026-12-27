@@ -263,14 +263,25 @@ function mon_profile(PDO $db, int $studioId): array
     return $p;
 }
 
+
+
 function mon_month_income(PDO $db, int $studioId): float
 {
-    $st = $db->prepare("SELECT COALESCE(SUM(amount), 0) FROM mon_payments
-                        WHERE studio_id = ? AND purpose = 'game' AND mode = 'live' AND status = 'succeeded'
-                          AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01')");
+    $st = $db->prepare("
+        SELECT COALESCE(SUM(base_price), 0)
+        FROM mon_payments
+        WHERE studio_id = ?
+          AND purpose = 'game'
+          AND mode IN ('live', 'platform')
+          AND status = 'succeeded'
+          AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01')
+    ");
     $st->execute([$studioId]);
+
     return (float)$st->fetchColumn();
 }
+
+
 
 /** Действующая ставка сбора: отключение работает, только пока доход за месяц меньше порога. */
 function mon_fee_pct(array $p, float $monthIncome): float

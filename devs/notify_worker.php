@@ -74,7 +74,7 @@ if (filter_var($owner_email, FILTER_VALIDATE_EMAIL)) {
     sendMail(
         $owner_email,
         "Студия «{$sn}» создана и ожидает модерации",
-        buildEmail("Студия создана!", $body, 'Перейти в консоль', 'https://dustore.ru/devs/')
+        buildEmail("Студия создана!", $body, 'Перейти в консоль', 'https://dev.dustore.ru/')
     );
 }
 
@@ -91,7 +91,7 @@ $admin_body = "
 sendMail(
     'dusty@dustore.ru',
     "Новая студия на модерации: «{$sn}»",
-    buildEmail("Новая студия на модерации", $admin_body, 'Открыть в панели', 'https://dustore.ru/devs/recentorgs')
+    buildEmail("Новая студия на модерации", $admin_body, 'Открыть в панели', 'https://dev.dustore.ru/recentorgs')
 );
 
 // ── Push админам платформы (global_role = -1) через общую очередь ─────────

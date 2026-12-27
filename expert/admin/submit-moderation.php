@@ -217,7 +217,7 @@ function checkModeration(PDO $pdo, int $gameId): void
     $remaining     = $totalExperts - $total;
 
     if ($positive >= $needVotes) {
-        $pdo->prepare("UPDATE games SET moderation_status='approved', updated_at=NOW() WHERE id=?")
+        $pdo->prepare("UPDATE games SET moderation_status='approved', status='published', updated_at=NOW() WHERE id=?")
             ->execute([$gameId]);
         notifyDeveloper($pdo, $gameId, 'approved');
         return;

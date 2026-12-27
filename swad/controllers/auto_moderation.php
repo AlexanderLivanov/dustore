@@ -69,7 +69,7 @@ $toRevise = $stRevise->fetchAll(PDO::FETCH_ASSOC);
 // ── Применяем изменения (атомарный guard по moderation_status) ──────────────
 $approved = [];
 $updApprove = $pdo->prepare(
-    "UPDATE games SET moderation_status = '" . AUTO_MOD_APPROVED_STATUS . "', updated_at = NOW()
+    "UPDATE games SET moderation_status = '" . AUTO_MOD_APPROVED_STATUS . "', status = 'published', updated_at = NOW()
      WHERE id = ? AND moderation_status = 'pending'"
 );
 foreach ($toApprove as $g) {
@@ -151,13 +151,13 @@ function auto_mod_notify(PDO $pdo, int $studioId, string $gameName, string $type
         $subject = '✅ Игра одобрена';
         $body = "<p>Ваша игра «{$safeName}» автоматически прошла модерацию "
               . "(находилась на проверке дольше " . AUTO_MOD_HOURS . " часов и получила положительные оценки).</p>"
-              . "<p><a href='https://dustore.ru/devs/projects'>Открыть консоль разработчика</a></p>";
+              . "<p><a href='https://dev.dustore.ru/projects'>Открыть консоль разработчика</a></p>";
     } else { // revision
         $subject = '↩️ Игра возвращена на доработку';
         $body = "<p>Ваша игра «{$safeName}» возвращена на доработку: за " . AUTO_MOD_HOURS
               . " часов на модерации она не получила ни одной положительной оценки от экспертов.</p>"
               . "<p>Ознакомьтесь с замечаниями рецензентов, внесите правки и отправьте игру на повторную модерацию.</p>"
-              . "<p><a href='https://dustore.ru/devs/projects'>Открыть консоль разработчика</a></p>";
+              . "<p><a href='https://dev.dustore.ru/projects'>Открыть консоль разработчика</a></p>";
     }
 
     $html = "<div style='font-family:sans-serif;'><h2>{$subject}</h2>{$body}</div>";

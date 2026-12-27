@@ -31,6 +31,14 @@ if ($userEmail === '') cpg_out(['error' => 'Email обязателен. Укаж
 try {
     $tipRub = max(0, (int)($body['platform_tip'] ?? 0));
 
+    $result = mon_game_checkout(
+        $pdo,
+        $gameId,
+        $userId,
+        $userEmail,
+        $tipRub
+    );
+
     cpg_out(mon_game_checkout($pdo, $gameId, $userId, $userEmail, $tipRub));
 } catch (MonPayError $e) {
     cpg_out(['error' => $e->getMessage()], $e->getCode() ?: 400);

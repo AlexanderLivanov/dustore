@@ -29,7 +29,7 @@ $ctx  = acl_ctx($pdo);
 $csrf = acl_csrf_token();
 
 if (!$ctx['is_staff'] && empty($ctx['studios'])) {
-    header('Location: /devs/create-studio');
+    header('Location: https://dev.dustore.ru/studio/new');
     exit;
 }
 

@@ -57,7 +57,7 @@ if ($gs->fetchColumn() === 'pending') {
     $cc = $c->fetch(PDO::FETCH_ASSOC);
     $recommend = (int)$cc['rec']; $revision = (int)$cc['rev']; $reject = (int)$cc['rej']; $voted = (int)$cc['voted'];
     if ($recommend >= $need) {
-        $pdo->prepare("UPDATE games SET moderation_status='approved', updated_at=NOW() WHERE id=?")->execute([$gameId]);
+        $pdo->prepare("UPDATE games SET moderation_status='approved', status='published', updated_at=NOW() WHERE id=?")->execute([$gameId]);
     } elseif ($voted >= $totalExperts) {
         $newStatus = ($revision >= $reject) ? 'revision' : 'rejected';
         $revUntil = $newStatus === 'revision' ? date('Y-m-d H:i:s', time() + 12 * 3600) : null;

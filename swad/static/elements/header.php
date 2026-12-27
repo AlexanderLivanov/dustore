@@ -22,7 +22,7 @@ if (empty($_COOKIE['temp_id'])) {
 
 // Определяем сегодняшнюю дату
 $today = date("Y-m-d");
-
+// print_r($_COOKIE);
 $conn = $db->connect();
 
 // Проверяем, нет ли уже записи на сегодня
@@ -331,7 +331,7 @@ $stmt->execute([
                             <li role="separator" style="height:1px;background:rgba(255,255,255,.08);margin:4px 8px;"></li>-->
 <li>
                                     <a class="nav-dropdown__item nav-dropdown__item--accent"
-                                        href="/devs" role="menuitem"
+                                        href="https://dev.dustore.ru/" role="menuitem"
                                         style="color:rgba(255,91,168,.7);font-weight:600;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
                                             viewBox="0 0 24 24" fill="none" stroke="currentColor"

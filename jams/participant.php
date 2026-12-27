@@ -905,7 +905,7 @@ require_once('../swad/static/elements/header.php');
                     <div style="font-size:13px;color:rgba(255,255,255,.5);margin-bottom:18px;line-height:1.6;">
                         Игры на Dustore публикуются от лица студии. Создайте студию — это займёт минуту, — а затем добавьте проект и прикрепите его к джему.
                     </div>
-                    <a class="btn-primary" href="/devs/regorg" style="text-decoration:none;display:inline-block;">Создать студию</a>
+                    <a class="btn-primary" href="https://dev.dustore.ru/studio/new" style="text-decoration:none;display:inline-block;">Создать студию</a>
                 </div>
  
             <?php elseif (empty($myProjects)): ?>
@@ -916,7 +916,7 @@ require_once('../swad/static/elements/header.php');
                     <div style="font-size:13px;color:rgba(255,255,255,.5);margin-bottom:18px;line-height:1.6;">
                         Создайте проект в консоли, загрузите билд — и он появится здесь для привязки к джему.
                     </div>
-                    <a class="btn-primary" href="/devs/projects" style="text-decoration:none;display:inline-block;">Создать проект</a>
+                    <a class="btn-primary" href="https://dev.dustore.ru/projects" style="text-decoration:none;display:inline-block;">Создать проект</a>
                 </div>
  
             <?php else: ?>
@@ -924,7 +924,7 @@ require_once('../swad/static/elements/header.php');
                 <div class="card" data-sprint="<?= (int)$sprintId ?>" id="jam-submit-card">
                     <div class="card-title">
                         <span>📦 Проекты ваших студий</span>
-                        <a class="btn-team" href="/devs/projects" style="font-size:12px;padding:6px 12px;">+ Новый проект</a>
+                        <a class="btn-team" href="https://dev.dustore.ru/projects" style="font-size:12px;padding:6px 12px;">+ Новый проект</a>
                     </div>
  
                     <div id="jam-submit-msg" class="alert" style="display:none;"></div>

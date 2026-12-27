@@ -520,7 +520,7 @@ require_once __DIR__ . '/../swad/static/elements/header.php';
                 <div class="l4x-card pix">
                     <div class="l4x-card__head"><h2><?= l4x_icon('coin') ?>Выручка</h2><span class="l4x-private"><?= l4x_icon('lock') ?>видно только вам</span></div>
                     <?php if (!$R['has_studio']): ?>
-                        <p class="l4x-hint">Выручка считается по играм и ассетам ваших студий. <a href="/devs/">Создать студию</a></p>
+                        <p class="l4x-hint">Выручка считается по играм и ассетам ваших студий. <a href="https://dev.dustore.ru/studio/new">Создать студию</a></p>
                     <?php else: ?>
                         <div class="l4x-rev">
                             <div class="l4x-rev__big"><?= $rub($R['d30']) ?></div>

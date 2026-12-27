@@ -5,6 +5,7 @@
         "phpmailer/phpmailer": "^7.0",
         "minishlink/web-push": "^10.0",
         "yoomoney/yookassa-sdk-php": "^3.13",
-        "james-heinrich/getid3": "^1.9"
+        "james-heinrich/getid3": "^1.9",
+        "firebase/php-jwt": "^7.3"
     }
 }

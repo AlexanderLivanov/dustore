@@ -1,1299 +1,919 @@
 <?php
-require_once('../swad/static/elements/header.php');
+/**
+ * jams/vote.php — голосование джемов (games + jam_votes).
+ *   ?id отсутствует  -> список джемов
+ *   ?id=<sprint_id>  -> сетка работ джема с голосованием
+ *
+ * Правки против прошлой версии — см. комментарии по месту, коротко:
+ *   - $isHost вычисляется (раньше был захардкожен в false, и организатор
+ *     мог голосовать в собственном джеме);
+ *   - автор не может голосовать за свою работу;
+ *   - поимённый список голосов больше не показывается во время голосования;
+ *   - прогресс, фильтры, поиск, оценка в один клик.
+ */
+
+date_default_timezone_set('Europe/Moscow');
 require_once('../swad/config.php');
-require_once __DIR__ . '/../swad/controllers/jams/phase_lib.php';
+session_start();
+/* Токен нужен save_vote.php и set_expert_pick.php. Эти два файла надо
+   выкатывать ВМЕСТЕ с этим: сначала контроллеры, потом страница — иначе
+   между заливками голосование будет отвечать «сессия устарела». */
+require_once('../swad/controllers/csrf.php');
 
-$dbInst = new Database();
-$conn = $dbInst->connect();
-if (!$conn) die('Ошибка подключения к базе данных');
+/* ─────────────────────────────  НАСТРОЙКИ ВИДИМОСТИ  ─────────────────────────────
+ * Кто и когда видит результаты. Держим здесь, чтобы не искать по коду.
+ *
+ * SHOW_VOTER_NAMES — показывать, КТО сколько поставил. Раньше стояло «всегда».
+ * Во время открытого голосования это плохо: участники видят оценки друг друга,
+ * подстраиваются под большинство и мстят за низкий балл. Полный журнал и так
+ * доступен в админке (jams/admin_votes.php), так что здесь он лишний.
+ *
+ * SHOW_TOTALS_DURING_VOTING — показывать суммы очков, пока голосование идёт.
+ * Оставлено включённым, чтобы не менять привычное поведение, но если хочешь
+ * убрать эффект «все голосуют за лидера» — поставь false. */
+const SHOW_VOTER_NAMES            = 'after_close';   // 'never' | 'after_close' | 'always'
+const SHOW_TOTALS_DURING_VOTING   = true;
 
-$stmt = $conn->query("
-    SELECT s.*,
-           u.username as host_name,
-           (SELECT COUNT(*) FROM sprint_participants WHERE sprint_id = s.id) as current_participants,
-           (SELECT COUNT(*) FROM team_members tm WHERE tm.sprint_id = s.id)  as members_in_teams,
-           (SELECT COUNT(*) FROM sprint_teams  st WHERE st.sprint_id = s.id)  as teams_count
-    FROM sprints s
-    LEFT JOIN users u ON s.host_user_id = u.id
-    ORDER BY s.created_at DESC
+// if (empty($_SESSION['USERDATA']['id'])) { header('Location: /login'); exit; }
+$userId    = (int)$_SESSION['USERDATA']['id'] ?? 0;
+$sprint_id = (int)($_GET['id'] ?? $_GET['sprint_id'] ?? 0);
+
+$pdo = (new Database())->connect();
+if (!$pdo) die('Ошибка БД');
+
+function h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
+
+/* Заглушка обложки — инлайновый SVG, не зависит от внешних сервисов. */
+$COVER_FALLBACK = 'data:image/svg+xml;utf8,' . rawurlencode(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">'
+    . '<rect width="320" height="180" fill="#160620"/>'
+    . '<path d="M132 76h56v32h-56z" fill="none" stroke="#5d4a6b" stroke-width="3"/>'
+    . '<circle cx="146" cy="88" r="5" fill="#5d4a6b"/>'
+    . '</svg>'
+);
+
+/* ═════════════════════════════  РЕЖИМ: СПИСОК ДЖЕМОВ  ═════════════════════════════ */
+if (!$sprint_id) {
+    $jams = $pdo->query("
+        SELECT s.id, s.title, s.status, s.logo_url, s.voting_start, s.voting_end,
+               (SELECT COUNT(*) FROM games g WHERE g.sprint_id = s.id AND g.moderation_status = 'approved') AS games_n
+        FROM sprints s
+        WHERE s.status IN ('ongoing','finished') OR s.voting_start IS NOT NULL
+        ORDER BY s.jam_start DESC, s.id DESC
+    ")->fetchAll(PDO::FETCH_ASSOC);
+
+    require_once('../swad/static/elements/header.php');
+    ?>
+    <!DOCTYPE html>
+    <html lang="ru">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Голосование джемов — Dustore</title>
+        <link rel="stylesheet" href="/swad/css/vote.css">
+    </head>
+    <body>
+    <main class="jv-wrap">
+        <div class="jv-shell">
+            <div class="jv-head">
+                <div>
+                    <h1 class="jv-title">Голосование джемов</h1>
+                    <div class="jv-sub">Выберите джем, чтобы оценить работы участников.</div>
+                </div>
+                <a href="/jams" class="jv-back">← К джемам</a>
+            </div>
+
+            <div class="jv-bar">
+                <div class="jv-controls">
+                    <div class="jv-search" id="jamSearchBar">
+                        <span class="jv-search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+                        <input type="text" id="jamSearch" placeholder="Поиск джема..." autocomplete="off">
+                        <button type="button" class="jv-search-clear" id="jamSearchClear" aria-label="Очистить">&times;</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="jv-count" id="jamCount"><?= count($jams) ?></div>
+
+            <div class="jv-jam-grid" id="jamGrid">
+                <?php if (empty($jams)): ?>
+                    <div class="jv-empty"><strong>Пока пусто</strong>Нет джемов на голосовании</div>
+                <?php else: foreach ($jams as $j):
+                    $now = time();
+                    $vs = $j['voting_start'] ? strtotime($j['voting_start']) : null;
+                    $ve = $j['voting_end']   ? strtotime($j['voting_end'])   : null;
+                    if ($vs && $ve && $now >= $vs && $now <= $ve)      { $lbl = 'Идёт голосование'; $cls = 'live'; }
+                    elseif ($ve && $now > $ve)                          { $lbl = 'Завершён';         $cls = 'over'; }
+                    elseif ($vs && $now < $vs)                          { $lbl = 'Скоро';            $cls = ''; }
+                    else { $lbl = $j['status'] === 'ongoing' ? 'Идёт' : 'Завершён'; $cls = $j['status'] === 'finished' ? 'over' : ''; }
+                ?>
+                    <a class="jv-jam" href="/jams/vote.php?id=<?= (int)$j['id'] ?>" data-title="<?= h(mb_strtolower($j['title'])) ?>">
+                        <div class="jv-jam-logo">
+                            <img src="<?= h($j['logo_url'] ?: $COVER_FALLBACK) ?>" alt="" loading="lazy" decoding="async">
+                        </div>
+                        <div class="jv-jam-body">
+                            <div class="jv-jam-name"><?= h($j['title']) ?></div>
+                            <div class="jv-jam-meta">
+                                <span class="jv-badge <?= $cls ?>"><?= $lbl ?></span>
+                                <span><?= (int)$j['games_n'] ?> работ</span>
+                            </div>
+                        </div>
+                    </a>
+                <?php endforeach; endif; ?>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    (function () {
+        'use strict';
+        const input = document.getElementById('jamSearch');
+        const clear = document.getElementById('jamSearchClear');
+        const bar   = document.getElementById('jamSearchBar');
+        const count = document.getElementById('jamCount');
+        const cards = Array.from(document.querySelectorAll('.jv-jam'));
+        const plural = n => { const d=n%10,h=n%100;
+            if (d===1&&h!==11) return 'джем'; if (d>=2&&d<=4&&(h<12||h>14)) return 'джема'; return 'джемов'; };
+
+        function apply() {
+            const q = input.value.toLowerCase().trim();
+            let n = 0;
+            cards.forEach(c => {
+                const hit = !q || (c.dataset.title || '').includes(q);
+                c.hidden = !hit;
+                if (hit) n++;
+            });
+            bar.classList.toggle('has-value', q !== '');
+            count.textContent = n + ' ' + plural(n);
+        }
+        input.addEventListener('input', apply);
+        clear.addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+        apply();
+
+        // Наклон карточек и парящее название джема — Float3D, общие настройки сайта
+        window.Float3D?.register('.jv-jam', { float: '.jv-jam-name', card: true });
+    })();
+    </script>
+    </body>
+    </html>
+    <?php
+    exit;
+}
+
+/* ═════════════════════════════  РЕЖИМ: РАБОТЫ ДЖЕМА  ═════════════════════════════ */
+$s = $pdo->prepare("SELECT id, title, status, host_user_id, jam_end, voting_start, voting_end, expert_voting_end FROM sprints WHERE id = ?");
+$s->execute([$sprint_id]);
+$sprint = $s->fetch(PDO::FETCH_ASSOC);
+if (!$sprint) die('Джем не найден');
+
+$now    = time();
+$vStart = $sprint['voting_start'] ? strtotime($sprint['voting_start']) : null;
+$vEnd   = $sprint['voting_end']   ? strtotime($sprint['voting_end'])   : null;
+
+/* Раньше здесь стояло $isHost = false; — переменная объявлялась, но никогда
+   не вычислялась, хотя host_user_id уже был в выборке. В итоге организатор
+   джема мог голосовать за работы в собственном джеме. */
+$isHost = ((int)$sprint['host_user_id'] === $userId);
+
+$votingOpen = (!$vStart || $vStart <= $now) && (!$vEnd || $now <= $vEnd);
+$revealed   = !$vStart || $vStart <= $now;
+$votingOver = $vEnd && $now > $vEnd;
+
+/* Итоги джема (см. swad/controllers/jams/jam_awards.php): с момента reveal_at
+   голосование закрыто для всех, включая жюри, видны победители и баллы. */
+require_once('../swad/controllers/jams/jam_awards.php');
+$awardsCfg  = jam_awards_for($vEnd, (int)$sprint_id);
+$resultsOut = jam_awards_out($awardsCfg, $now);
+if ($resultsOut) { $votingOpen = false; $votingOver = true; }
+
+$showTotals = SHOW_TOTALS_DURING_VOTING || !$votingOpen;
+$showNames  = SHOW_VOTER_NAMES === 'always'
+           || (SHOW_VOTER_NAMES === 'after_close' && !$votingOpen);
+
+$es = $pdo->prepare("SELECT id FROM sprint_experts WHERE sprint_id = ? AND user_id = ? LIMIT 1");
+$es->execute([$sprint_id, $userId]);
+$myExpertId = $es->fetchColumn() ?: null;
+$iAmExpert  = (bool)$myExpertId;
+
+/* ── Продлённое окно для экспертов ─────────────────────────────────────────
+   Общее голосование закрывается по voting_end, но жюри нередко доставляет
+   баллы позже. Срок хранится в sprints.expert_voting_end и задаётся на
+   каждый джем отдельно: NULL — поведение как раньше, окно закрывается для
+   всех одновременно.
+
+   $canVote считается ПОСЛЕ определения $iAmExpert — раньше он стоял выше,
+   и продление было бы невозможно в принципе. */
+$eEnd = !empty($sprint['expert_voting_end']) ? strtotime($sprint['expert_voting_end']) : null;
+$expertWindow = $iAmExpert && $eEnd
+             && (!$vStart || $vStart <= $now)
+             && $now <= $eEnd;
+
+$canVote = !$isHost && !$resultsOut && ($votingOpen || $expertWindow);
+
+/* Свои студии — чтобы автор не голосовал за собственную работу.
+   Покрывает владельца студии; участники команды через staff сюда не попадают,
+   для них нужен отдельный проход (см. заметку в ответе). */
+$myStudios = [];
+$ms = $pdo->prepare("SELECT id FROM studios WHERE owner_id = ?");
+$ms->execute([$userId]);
+foreach ($ms->fetchAll(PDO::FETCH_COLUMN) as $sid) $myStudios[(int)$sid] = true;
+
+/* Порядок работ — свой у каждого пользователя, но стабильный между заходами:
+   иначе первые карточки собирали бы больше голосов просто за счёт позиции. */
+$cookieName = 'dustore_jam_seed_' . $sprint_id;
+if (empty($_COOKIE[$cookieName]) || !preg_match('/^[a-f0-9]{32}$/', $_COOKIE[$cookieName])) {
+    $seed = bin2hex(random_bytes(16));
+    setcookie($cookieName, $seed, [
+        'expires'  => time() + 60*60*24*365, 'path' => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true, 'samesite' => 'Lax'
+    ]);
+    $_COOKIE[$cookieName] = $seed;
+} else {
+    $seed = $_COOKIE[$cookieName];
+}
+/* substr(...,0,8) даёт до 0xFFFFFFFF — влезает в signed BIGINT, RAND() доволен. */
+$orderSeed = (int)hexdec(substr($seed, 0, 8));
+
+$q = $pdo->prepare("
+    SELECT g.id, g.name, g.short_description, g.icon_url, g.path_to_cover, g.developer,
+           g.vt_status, g.vt_report_url, g.moderation_status, g.status,
+           COALESCE((SELECT SUM(points) FROM jam_votes v WHERE v.game_id = g.id AND v.sprint_id = :sid), 0) AS total_points,
+           (SELECT COUNT(*) FROM jam_votes v WHERE v.game_id = g.id AND v.sprint_id = :sid) AS voters,
+           (SELECT points FROM jam_votes v WHERE v.game_id = g.id AND v.user_id = :uid AND v.sprint_id = :sid) AS my_points
+    FROM games g WHERE g.sprint_id = :sid ORDER BY RAND(:seed)
 ");
-$sprints = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$q->bindValue(':sid',  $sprint_id, PDO::PARAM_INT);
+$q->bindValue(':uid',  $userId,    PDO::PARAM_INT);
+$q->bindValue(':seed', $orderSeed, PDO::PARAM_INT);
+$q->execute();
+$games = $q->fetchAll(PDO::FETCH_ASSOC);
 
-foreach ($sprints as &$sprint) {
-    $prizeStmt = $conn->prepare("SELECT place_num, reward FROM sprint_prizes WHERE sprint_id = ? ORDER BY place_num");
-    $prizeStmt->execute([$sprint['id']]);
-    $sprint['prizes'] = $prizeStmt->fetchAll(PDO::FETCH_ASSOC);
+/* После итогов — строго по убыванию баллов (при равенстве — больше голосовавших);
+   до итогов порядок случайный и свой у каждого, чтобы позиция не давала голосов. */
+if ($resultsOut) {
+    usort($games, fn($a, $b) => [(int)$b['total_points'], (int)$b['voters']] <=> [(int)$a['total_points'], (int)$a['voters']]);
+}
 
-    $expStmt = $conn->prepare("
-        SELECT se.id,
-            COALESCE(se.external_name, u.username)              AS username,
-            COALESCE(se.external_role, 'Эксперт')               AS role,
-            se.external_company                                  AS company,
-            COALESCE(se.external_avatar, u.profile_picture)     AS avatar,
-            se.external_contact                                  AS contact
-        FROM sprint_experts se
+$gamesLive = $gamesPending = [];
+foreach ($games as $g) {
+    (($g['moderation_status'] === 'approved') || ($g['status'] === 'published'))
+        ? $gamesLive[] = $g : $gamesPending[] = $g;
+}
+
+$b = $pdo->prepare("SELECT COALESCE(SUM(points),0) FROM jam_votes WHERE sprint_id = ? AND user_id = ?");
+$b->execute([$sprint_id, $userId]);
+$usedSum   = (int)$b->fetchColumn();
+$budget    = $iAmExpert ? 10 * max(1, count($gamesLive)) : 10;
+$remaining = $budget - $usedSum;
+
+$played = [];
+$pl = $pdo->prepare("SELECT game_id FROM jam_plays WHERE sprint_id = ? AND user_id = ?");
+$pl->execute([$sprint_id, $userId]);
+foreach ($pl->fetchAll(PDO::FETCH_COLUMN) as $gp) $played[(int)$gp] = true;
+
+$picks = [];
+try {
+    $pk = $pdo->prepare("
+        SELECT p.game_id, COALESCE(se.external_name, u.username, 'Эксперт') AS name
+        FROM sprint_expert_picks p
+        JOIN sprint_experts se ON se.id = p.expert_id
         LEFT JOIN users u ON u.id = se.user_id
-        WHERE se.sprint_id = ?
+        WHERE p.sprint_id = ?
     ");
-    $expStmt->execute([$sprint['id']]);
-    $sprint['experts'] = $expStmt->fetchAll(PDO::FETCH_ASSOC);
-}
-unset($sprint);
+    $pk->execute([$sprint_id]);
+    foreach ($pk->fetchAll(PDO::FETCH_ASSOC) as $row) $picks[(int)$row['game_id']][] = $row['name'];
+} catch (Exception $e) { /* таблицы ещё нет — просто без плашек */ }
 
-$usersStmt = $conn->query("SELECT id, username, role FROM users ORDER BY username");
-$allUsers = $usersStmt->fetchAll(PDO::FETCH_ASSOC);
-
-$userSprintIds = [];
-$userId = 0;
-if (!empty($_SESSION['USERDATA']['id'])) {
-    $userId = $_SESSION['USERDATA']['id'];
-    $partStmt = $conn->prepare("SELECT sprint_id FROM sprint_participants WHERE user_id = ?");
-    $partStmt->execute([$userId]);
-    $userSprintIds = $partStmt->fetchAll(PDO::FETCH_COLUMN);
+$myPicks = [];
+if ($iAmExpert) {
+    try {
+        $mp = $pdo->prepare("SELECT game_id FROM sprint_expert_picks WHERE sprint_id = ? AND expert_id = ?");
+        $mp->execute([$sprint_id, $myExpertId]);
+        foreach ($mp->fetchAll(PDO::FETCH_COLUMN) as $g2) $myPicks[(int)$g2] = true;
+    } catch (Exception $e) {}
 }
 
-foreach ($sprints as &$s) {
-    $px = jam_phase_ex($s);
-    $s['phase']    = $px['phase'];
-    $s['badges']   = $px['badges'];    // может быть 2: ['Уже идёт', 'Регистрация открыта']
-    $s['reg_open'] = $px['reg_open'];
-    $s['dates_reg'] = jam_date_range($s['registration_start'] ?? null, $s['registration_end'] ?? null);
-    $s['dates_jam'] = jam_date_range($s['jam_start'] ?? null, $s['jam_end'] ?? null);
+$allVotes = [];
+if ($showNames) {
+    $av = $pdo->prepare("
+        SELECT v.game_id, v.points, v.is_expert, u.username
+        FROM jam_votes v JOIN users u ON u.id = v.user_id
+        WHERE v.sprint_id = ? ORDER BY v.points DESC
+    ");
+    $av->execute([$sprint_id]);
+    foreach ($av->fetchAll(PDO::FETCH_ASSOC) as $row) $allVotes[(int)$row['game_id']][] = $row;
 }
-unset($s);
 
-$canRateMap = [];
-foreach ($sprints as $sprint) { $canRateMap[$sprint['id']] = ($userId != 0); }
-foreach ($sprints as &$s) { $s['can_rate'] = $canRateMap[$s['id']]; }
-unset($s);
+/* Прогресс: сколько работ уже оценено ненулевым баллом. */
+$ratedCount = 0;
+foreach ($gamesLive as $g) if ((int)$g['my_points'] > 0) $ratedCount++;
+$liveCount = count($gamesLive);
 
-$sprintFromGet   = isset($_GET['sprint']) ? (int)$_GET['sprint'] : 0;
-$currentUsername = $_SESSION['USERDATA']['username'] ?? $_SESSION['USERDATA']['telegram_username'] ?? 'Участник';
-$isLoggedIn      = !empty($_SESSION['USERDATA']['id']);
+/* ── Победители по номинациям (только после reveal_at) ─────────────────────
+   Считаются на сервере — часы посетителя ни при чём. 'votes': максимум баллов
+   сообщества (is_expert = 0), затем число голосовавших, при полном равенстве
+   победу делят. 'game': выбор организаторов по названию/id, баллы не нужны. */
+$awardWinners = [];   // key => [строки игр (+ c_pts, c_n для 'votes')]
+$winTags      = [];   // game_id => [названия номинаций] — плашки на карточках
+$rank         = [];   // game_id => место (одинаковые баллы — одно место)
+if ($resultsOut && $gamesLive) {
+    $liveById = [];
+    foreach ($gamesLive as $g) $liveById[(int)$g['id']] = $g;
+
+    $prevPts = null; $place = 0; $i = 0;
+    foreach ($gamesLive as $g) {
+        $i++;
+        if ($prevPts !== (int)$g['total_points']) { $place = $i; $prevPts = (int)$g['total_points']; }
+        $rank[(int)$g['id']] = $place;
+    }
+
+    foreach ($awardsCfg['awards'] as $aw) {
+        $list = [];
+        if ($aw['by'] === 'votes') {
+            $cv = $pdo->prepare("SELECT game_id, SUM(points) AS pts, COUNT(*) AS n
+                                   FROM jam_votes WHERE sprint_id = ? AND is_expert = 0 AND points > 0
+                                  GROUP BY game_id");
+            $cv->execute([$sprint_id]);
+            $best = null;
+            foreach ($cv->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $gid = (int)$row['game_id'];
+                if (!isset($liveById[$gid])) continue;
+                $key = [(int)$row['pts'], (int)$row['n']];
+                if ($best === null || $key > $best) { $best = $key; $list = []; }
+                if ($key === $best) $list[] = $liveById[$gid] + ['c_pts' => $key[0], 'c_n' => $key[1]];
+            }
+        } else {
+            foreach ($gamesLive as $g) {
+                $byId   = !empty($aw['game_id']) && (int)$g['id'] === (int)$aw['game_id'];
+                $byName = !empty($aw['game_name']) && jam_awards_norm($g['name']) === jam_awards_norm($aw['game_name']);
+                if ($byId || $byName) { $list[] = $g; break; }
+            }
+        }
+        $awardWinners[$aw['key']] = $list;
+        foreach ($list as $w) $winTags[(int)$w['id']][] = $aw['title'];
+    }
+}
+
+require_once('../swad/static/elements/header.php');
 ?>
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Dustore | Спринты</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body { min-height: 100vh; font-family: 'Manrope', system-ui, sans-serif; color: #e8ddf0; background: linear-gradient(180deg, #0f0a20, #240038, rgb(var(--brand-deep-rgb, 120, 0, 102))); }
-
-        .logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 800; color: #e8ddf0; letter-spacing: -.3px; }
-        .logo .brand { color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .header-nav { display: flex; gap: 6px; }
-        .nav-btn { padding: 7px 16px; border-radius: 7px; border: none; font-size: 13px; font-weight: 600; background: rgba(255,255,255,.05); color: rgba(255,255,255,.5); transition: .001s; text-decoration: none; display: inline-block; }
-        .nav-btn:hover { background: rgba(255,255,255,.1); color: #e8ddf0; }
-        .nav-btn.active { background: rgba(var(--brand-rgb, 195, 33, 120), .15); color: #e8ddf0; border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .3); }
-        .btn-primary { background: rgb(var(--brand-rgb, 195, 33, 120)); border: none; color: #fff; border-radius: 7px; padding: 8px 18px; cursor: pointer; font-weight: 700; font-size: 13px; transition: .001s; }
-        .btn-primary:hover { background: rgb(var(--brand-rgb, 158, 26, 102)); transform: translateY(-1px); }
-
-        .container { max-width: 980px; margin: 0 auto; padding: 28px 18px; }
-        .hero { background: rgba(0,0,0,.3); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .2); border-radius: 14px; padding: 15px 20px; margin-bottom: 15px; position: relative; overflow: hidden; }
-        body.moonlight-theme .hero { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
-        .hero h1 { font-size: 24px; font-weight: 800; margin-bottom: 5px; letter-spacing: -.4px; }
-        .hero h1 span { color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .hero p { color: rgba(255,255,255,.4); font-size: 14px; margin-bottom: 20px; }
-        .hero-stats { display: flex; gap: 28px; flex-wrap: wrap; }
-        .hero-stat .val { font-size: 20px; font-weight: 800; color: #e8ddf0; }
-        .hero-stat .lbl { color: rgba(255,255,255,.35); font-size: 11px; margin-top: 2px; }
-
-        .toolbar { display: flex; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; align-items: center; }
-        .search-wrap { position: relative; flex: 1; min-width: 180px; }
-        .search-ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,.3); font-size: 13px; pointer-events: none; }
-        .search-input { width: 100%; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 8px 12px 8px 32px; color: #e8ddf0; font-size: 13px; outline: none; }
-        .search-input:focus { border-color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .filters { display: flex; gap: 5px; flex-wrap: wrap; }
-        .filter-btn { padding: 7px 13px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); cursor: pointer; font-size: 12px; font-weight: 600; background: rgba(255,255,255,.04); color: rgba(255,255,255,.45); transition: .001s; }
-        .filter-btn.active { background: rgba(var(--brand-rgb, 195, 33, 120), .18); border-color: rgba(var(--brand-rgb, 195, 33, 120), .4); color: #e8ddf0; }
-        .filter-btn:hover:not(.active) { background: rgba(255,255,255,.08); color: #e8ddf0; }
-
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 20px; }
-        .empty { text-align: center; padding: 60px 20px; color: rgba(255,255,255,.25); }
-        .empty .ico { font-size: 40px; margin-bottom: 10px; }
-
-        /* ===== КАРТОЧКИ ===== */
-        .card {
-            background: #00000050;
-            border: 1px solid rgba(255,255,255,.1);
-            border-radius: 20px;
-            overflow: hidden;
-            cursor: pointer;
-            transition: transform 0.001s ease;
-            display: flex;
-            flex-direction: column;
-            max-width: 500px;
-            padding: 5px;
-        }
-        .card:hover { border-color: rgba(var(--brand-rgb, 195, 33, 120), .4); transform: scale(1.02); }
-        .card-banner {
-            height: 230px;
-            background-size: cover;
-            background-position: center;
-            background-color: #ffffff05;
-            position: relative;
-            border-radius: 15px;
-        }
-        .card-banner::after {
-            content: '';
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(135deg, rgba(var(--brand-rgb, 195, 33, 120), .2), rgba(0,0,0,.6));
-            pointer-events: none;
-            border-radius: 15px;
-        }
-        .card-banner img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 15px; }
-
-        .card-desc {
-            font-size: 15px;
-            color: rgba(255,255,255,.65);
-            line-height: 1.5;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-            margin: 0;
-            text-align: -webkit-center;
-            background: linear-gradient(180deg, #00000040, #00000000);
-            backdrop-filter: blur(10px);
-            border-radius: 13px;
-            height: 70px;
-            position: relative;
-            z-index: 1;
-            transform: translateY(-90%);
-        }
-        body.moonlight-theme .card-desc {
-            background: linear-gradient(180deg, #ffffff07, #00000000);
-            backdrop-filter: blur(8px);
-            color: rgba(255,255,255,.85);
-        }
-
-        .tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0; }
-        .tag { background: rgba(var(--brand-rgb, 195, 33, 120), .15); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .3); color: #e8ddf0; font-size: 10px; padding: 2px 8px; border-radius: 20px; }
-
-        .card-stats {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-            margin: -60px 0 0 0;
-        }
-        .stat-box { background: rgba(0,0,0,.3); border-radius: 10px; padding: 4px; text-align: center; }
-        .stat-box .s-lbl { font-size: 9px; color: rgba(255,255,255,.45); text-transform: uppercase; letter-spacing: .5px; }
-        .stat-box .s-val { font-size: 12px; font-weight: 600; margin-top: 2px; }
-
-        .prog-wrap { margin: 5px 20px 5px; }
-        .prog-lbl { font-size: 10px; display: flex; justify-content: space-between; color: rgba(255,255,255,.5); margin-bottom: 4px; }
-        .prog-bar { height: 4px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; }
-        .prog-fill { background: rgb(var(--brand-rgb, 195, 33, 120)); height: 100%; border-radius: 4px; transition: width .3s; }
-
-        /* ===== Сегментированная полоска состава ===== */
-        .comp-wrap { margin: 5px 20px 5px; }
-        .comp-head { font-size: 10px; display: flex; justify-content: space-between; color: rgba(255,255,255,.5); margin-bottom: 4px; }
-        .comp-bar { height: 6px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; display: flex; }
-        .comp-seg { height: 100%; transition: width .3s; }
-        .comp-seg-solo { background: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .comp-seg-team { background: #5b8def; }
-        .comp-legend { font-size: 9px; color: rgba(255,255,255,.45); margin-top: 5px; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
-        .comp-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 4px; }
-        .comp-dot.solo { background: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .comp-dot.team { background: #5b8def; }
-
-        /* ===== МОДАЛКИ ===== */
-        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 200; display: none; align-items: center; justify-content: center; padding: 16px; }
-        .overlay.open { display: flex; }
-        .modal { background: #160822; border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .3); border-radius: 14px; max-width: 1200px; width: 100%; max-height: 98vh; overflow-y: auto; padding: 28px; box-shadow: 0 0 60px rgba(var(--brand-rgb, 195, 33, 120), .15); }
-
-        /* Модалка просмотра джема — фуллскрин с фиксированными шапкой/подвалом */
-        #view-modal {
-            max-width: 1100px;
-            width: 100%;
-            height: 94vh;
-            max-height: 94vh;
-            padding: 0;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-        #view-modal .modal-head { padding: 22px 28px 0; margin-bottom: 14px; flex: none; }
-        #view-modal .tabs        { padding: 0 28px; margin-bottom: 0; flex: none; }
-        #view-modal .view-body   { flex: 1 1 auto; overflow-y: auto; padding: 16px 28px; min-height: 0; display: flex; flex-direction: column; }
-        #view-modal .view-body .tab-panel.active { flex: 1 1 auto; }
-        #view-modal .modal-actions {
-            flex: none; margin-top: 0; padding: 16px 28px;
-            border-top: 1px solid rgba(255,255,255,.1);
-            background: #160822;
-        }
-        body.moonlight-theme #view-modal .modal-actions { background: transparent; backdrop-filter: blur(20px); }
-
-        /* Мобилка — модалка во весь экран */
-        @media (max-width: 640px) {
-            .overlay { padding: 0; }
-            #view-modal {
-                height: 100dvh; max-height: 100dvh;
-                border-radius: 0; border: none;
-            }
-            #view-modal .modal-head    { padding: 16px 16px 0; }
-            #view-modal .tabs          { padding: 0 16px; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
-            #view-modal .tabs::-webkit-scrollbar { height: 0; }
-            #view-modal .tab-btn       { white-space: nowrap; flex: none; }
-            #view-modal .view-body     { padding: 14px 16px; }
-            #view-modal .modal-actions { padding: 12px 16px; }
-            #view-modal .modal-actions .btn-join,
-            #view-modal .modal-actions .btn-rate,
-            #view-modal .modal-actions .btn-team,
-            #view-modal .modal-actions .btn-share { flex: 1 1 auto; }
-        }
-        .modal-sm { max-width: 600px; }
-        .modal-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
-        .modal-title-row { display: flex; gap: 14px; align-items: center; }
-        .modal-banner { font-size: 42px; line-height: 1; }
-        .modal-banner img { width: 48px; height: 48px; object-fit: cover; border-radius: 12px; }
-        .modal-h2 { font-size: 22px; font-weight: 800; margin: 5px 0 2px; letter-spacing: -.3px; }
-        .modal-host { color: rgba(255,255,255,.35); font-size: 12px; }
-        .btn-close { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.5); border-radius: 7px; padding: 5px 11px; cursor: pointer; font-size: 16px; }
-        .btn-close:hover { background: rgba(255,255,255,.12); color: #e8ddf0; }
-        .theme-box { background: rgba(var(--brand-rgb, 195, 33, 120), .07); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .2); border-radius: 10px; padding: 11px 15px; margin-bottom: 16px; font-size: 13px; }
-        .theme-box strong { color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .section-title { font-weight: 700; font-size: 13px; margin: 0 0 9px; display: block; text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
-        .prize-item, .expert-item { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); border-radius: 9px; padding: 9px 13px; margin-bottom: 7px; }
-        .prize-item .pi-reward, .expert-item .ex-name { font-weight: 600; font-size: 13px; }
-        .prize-item .pi-place, .expert-item .ex-role { color: rgba(255,255,255,.35); font-size: 11px; }
-        .modal-actions { display: flex; gap: 8px; margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.07); flex-wrap: wrap; }
-        .btn-join, .btn-team, .btn-share, .btn-rate {
-            background: rgb(var(--brand-rgb, 195, 33, 120)); border: none; color: #fff; border-radius: 13px; padding: 6px 12px;
-            font-weight: 600; font-size: 12px; cursor: pointer; transition: .001s;
-            text-align: center; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-        }
-        .btn-join:hover:not(:disabled) { background: rgb(var(--brand-rgb, 158, 26, 102)); }
-        .btn-join:disabled { opacity: .6; cursor: not-allowed; }
-        .btn-team { background: rgba(var(--brand-rgb, 195, 33, 120), .1); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .3); color: #e8ddf0; }
-        .btn-team:hover { background: rgba(var(--brand-rgb, 195, 33, 120), .2); }
-        .btn-share { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.5); }
-        .btn-share:hover { background: rgba(255,255,255,.1); color: #e8ddf0; }
-        .btn-rate { background: rgba(var(--brand-rgb, 195, 33, 120), .2); border: 1px solid rgb(var(--brand-rgb, 195, 33, 120)); color: #e8ddf0; }
-        .btn-rate:hover { background: rgba(var(--brand-rgb, 195, 33, 120), .4); }
-
-        /* Табы в модалке просмотра */
-        .tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 16px; flex-wrap: wrap; }
-        .tab-btn { padding: 8px 16px; background: transparent; border: none; color: rgba(255,255,255,.4); font-size: 13px; font-weight: 600; cursor: pointer; border-bottom: 2px solid transparent; transition: .001s; }
-        .tab-btn:hover { color: #e8ddf0; }
-        .tab-btn.active { color: #e8ddf0; border-bottom-color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .tab-panel { display: none; padding: 8px 0 16px; }
-        .tab-panel.active { display: block; }
-        .tab-panel p, .tab-panel div { color: rgba(255,255,255,.7); line-height: 1.7; }
-
-        .desc-content { max-height: none; overflow: visible; }
-        .desc-content.expanded { max-height: none; }
-        .desc-content .desc-text { white-space: pre-wrap; word-break: break-word; }
-        .desc-more-btn { background: none; border: none; color: rgb(var(--brand-rgb, 195, 33, 120)); cursor: pointer; font-weight: 600; font-size: 13px; padding: 4px 0; margin-top: 6px; }
-        .desc-more-btn:hover { text-decoration: underline; }
-
-        /* Формы */
-        .form-group { margin-bottom: 14px; }
-        .form-label { display: block; color: rgba(255,255,255,.45); font-size: 12px; font-weight: 600; margin-bottom: 5px; }
-        .form-input, .form-textarea { width: 100%; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 9px 12px; color: #e8ddf0; font-size: 13px; outline: none; }
-        .form-input:focus, .form-textarea:focus { border-color: rgb(var(--brand-rgb, 195, 33, 120)); }
-        .form-textarea { resize: vertical; }
-        .radio-group { display: flex; gap: 20px; margin-top: 6px; }
-        .radio-group label { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-        .radio-group input[type="radio"] { accent-color: rgb(var(--brand-rgb, 195, 33, 120)); width: 18px; height: 18px; }
-
-        /* Регламент / Соглашение (consent-гейт) */
-        .rules-consent-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 300; display: none; align-items: center; justify-content: center; padding: 16px; }
-        .rules-consent-overlay.open { display: flex; }
-        .rules-consent-modal { background: #160822; border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .3); border-radius: 14px; max-width: 1000px; width: 100%; padding: 28px; max-height: 88vh; display: flex; flex-direction: column; }
-        .rules-consent-modal h3 { font-size: 18px; font-weight: 700; margin-bottom: 12px; flex: none; }
-        .consent-cols { display: flex; gap: 18px; flex: 1 1 auto; min-height: 0; margin-bottom: 4px; }
-        .consent-cols > div { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
-        @media (max-width: 720px) {
-            .consent-cols { flex-direction: column; gap: 0; overflow-y: auto; }
-            .consent-cols > div { flex: none; }
-        }
-        .rules-consent-modal .rules-body { font-size: 13px; color: rgba(255,255,255,.7); background: rgba(0,0,0,.3); border-radius: 8px; padding: 12px; margin-bottom: 0; flex: 1 1 auto; min-height: 120px; overflow-y: auto; white-space: pre-wrap; }
-        .rules-consent-modal .consent-check,
-        .rules-consent-modal .actions { flex: none; }
-        .rules-consent-modal .actions { display: flex; gap: 10px; justify-content: flex-end; }
-        .rules-consent-modal .btn-agree { background: rgb(var(--brand-rgb, 195, 33, 120)); color: #fff; border: none; padding: 8px 20px; border-radius: 7px; font-weight: 600; cursor: pointer; }
-        .rules-consent-modal .btn-agree:hover { background: rgb(var(--brand-rgb, 158, 26, 102)); }
-        .rules-consent-modal .btn-decline { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.5); padding: 8px 20px; border-radius: 7px; cursor: pointer; }
-        .rules-consent-modal .btn-decline:hover { background: rgba(255,255,255,.1); color: #e8ddf0; }
-
-        /* Форма создания */
-        .form-nav { display: flex; gap: 8px; margin-top: 20px; }
-        .btn-next, .btn-submit { flex: 2; background: rgb(var(--brand-rgb, 195, 33, 120)); border: none; color: #fff; border-radius: 9px; padding: 12px; cursor: pointer; font-weight: 700; }
-        .btn-next:hover, .btn-submit:hover { background: rgb(var(--brand-rgb, 158, 26, 102)); }
-        .btn-back { flex: 1; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.5); border-radius: 9px; padding: 12px; cursor: pointer; }
-        .btn-back:hover { background: rgba(255,255,255,.1); color: #e8ddf0; }
-        .step-panel { display: none; }
-        .step-panel.active { display: block; }
-        .dynamic-row { display: flex; gap: 7px; align-items: center; margin-bottom: 7px; }
-        .dynamic-row input, .dynamic-row select { width: 100%; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 9px 12px; color: #e8ddf0; font-size: 13px; outline: none; }
-        .btn-remove { background: rgba(239,68,68,.1); border: none; color: #f87171; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
-        .btn-add { background: rgba(var(--brand-rgb, 195, 33, 120), .1); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .25); color: rgba(var(--brand-rgb, 195, 33, 120), .9); border-radius: 7px; padding: 5px 12px; cursor: pointer; font-size: 12px; font-weight: 600; }
-
-        /* Лунная тема */
-        body.moonlight-theme { background: #05020a; background-image: url("/swad/static/img/Moonlight_pict.jpeg"); background-size: cover; background-attachment: fixed; background-position: center 35%; }
-        body.moonlight-theme .btn-primary, body.moonlight-theme .btn-next, body.moonlight-theme .btn-submit, body.moonlight-theme .btn-join { background: rgb(var(--moon-accent-rgb, 40, 86, 130)) !important; }
-        body.moonlight-theme .btn-primary:hover, body.moonlight-theme .btn-next:hover, body.moonlight-theme .btn-submit:hover, body.moonlight-theme .btn-join:hover { background: rgb(var(--moon-line-rgb, 25, 55, 83)) !important; }
-        body.moonlight-theme .filter-btn, body.moonlight-theme .nav-btn { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.08); }
-        body.moonlight-theme .filter-btn.active { background: rgb(24 105 147 / 22%); border-color: rgb(25 105 151 / 40%); }
-        body.moonlight-theme .form-input, body.moonlight-theme .form-textarea, body.moonlight-theme .dynamic-row input, body.moonlight-theme .dynamic-row select { background: rgba(0,0,0,.5); border-color: rgba(255,255,255,.12); }
-        body.moonlight-theme .stat-box, body.moonlight-theme .prize-item, body.moonlight-theme .expert-item, body.moonlight-theme .theme-box { background: rgba(0,0,0,.35); border-color: rgba(255,255,255,.06); }
-        body.moonlight-theme .tag { background: rgba(var(--brand-rgb, 195, 33, 120), .18); border-color: rgba(var(--brand-rgb, 195, 33, 120), .28); }
-        body.moonlight-theme .overlay { background: rgba(0,0,0,.85); }
-        body.moonlight-theme .hero h1 span { color: #e00000; }
-        body.moonlight-theme .search-input { background: rgba(0,0,0,.6); border-color: rgba(255,255,255,.2); color: rgb(var(--moon-ink-rgb, 240, 230, 255)); }
-        body.moonlight-theme .search-input:focus { border-color: rgb(var(--moon-hi-rgb, 74, 158, 255)); }
-        body.moonlight-theme .modal, body.moonlight-theme .create-modal { background: rgba(var(--moon-raised-rgb, 10, 19, 37), 0.271); border: 1px solid rgba(255,255,255,.15); box-shadow: 0 0 60px rgba(0,0,0,.6); backdrop-filter: blur(20px); }
-        body.moonlight-theme .card { background: #ffffff07; }
-        body.moonlight-theme .btn-team, body.moonlight-theme .btn-share { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.2); }
-
-        #loading-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; z-index: 9999; backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .3s; }
-        #loading-overlay.visible { opacity: 1; pointer-events: auto; }
-        #loading-overlay img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-        /* FAQ / Соглашение — аккордеон */
-        .faq-list { display:flex; flex-direction:column; gap:8px; }
-        .faq-item {
-            border:1px solid rgba(255,255,255,.08);
-            border-radius:10px; overflow:hidden;
-            background:rgba(255,255,255,.02);
-        }
-        .faq-q {
-            display:flex; justify-content:space-between; align-items:center; gap:10px;
-            padding:14px 16px; cursor:pointer; font-weight:600;
-            color:#e8ddf0; user-select:none; transition:background .2s;
-        }
-        .faq-q:hover { background:rgba(var(--brand-rgb, 195, 33, 120), .08); }
-        .faq-q .faq-chevron {
-            color:rgba(255,255,255,.5); flex-shrink:0;
-            font-size:18px; line-height:1;
-            transition:transform .25s ease;
-        }
-        .faq-item.open .faq-q .faq-chevron { transform:rotate(180deg); }
-        .faq-a {
-            max-height:0; overflow:hidden; padding:0 16px;
-            color:rgba(255,255,255,.7); line-height:1.6;
-            transition:max-height .3s ease, padding .3s ease;
-        }
-        .faq-item.open .faq-a { max-height:2000px; padding:0 16px 14px; }
-
-        /* Consent-гейт: подписи и чекбокс */
-        .consent-section-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: rgba(255,255,255,.4); margin: 0 0 6px; }
-        .consent-check { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; padding: 12px 14px; background: rgba(var(--brand-rgb, 195, 33, 120), .07); border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .25); border-radius: 9px; cursor: pointer; font-size: 13px; line-height: 1.5; color: #e8ddf0; }
-        .consent-check input[type="checkbox"] { accent-color: rgb(var(--brand-rgb, 195, 33, 120)); width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; cursor: pointer; }
-        .btn-agree:disabled { opacity: .45; cursor: not-allowed; }
-
-        /* Шаг «Команда» в модалке регистрации */
-        .ts-member { display:flex; align-items:center; gap:8px; padding:7px 0; font-size:13px; color:#e8ddf0; }
-        .ts-input-row { display:flex; gap:8px; margin:10px 0; }
-        .ts-input-row .form-input { flex:1; }
-        .ts-msg { font-size:12px; margin-top:8px; }
-    </style>
+    <title>Оценка — <?= h($sprint['title']) ?></title>
+    <link rel="stylesheet" href="/swad/css/vote.css">
 </head>
 <body>
+<main class="jv-wrap">
+    <div class="jv-shell">
 
-
-<div class="container">
-    <div class="hero">
-        <h1><span>Спринты</span></h1>
-        <p>Создавай игры по известным вселенным в сжатые сроки   ·   Соревнуйся с командами   ·   Получай признание</p>
-        <div class="hero-stats">
-            <div class="hero-stat"><div class="val" id="stat-total">0</div><div class="lbl">Спринтов</div></div>
-            <div class="hero-stat"><div class="val" id="stat-members">0</div><div class="lbl">Участников</div></div>
-            <div class="hero-stat"><div class="val" id="stat-active">0</div><div class="lbl">Открытых</div></div>
-        </div>
-    </div>
-
-    <div class="toolbar">
-        <div class="search-wrap"><span class="search-ico">🔍</span><input class="search-input" id="search" placeholder="Поиск спринтов..." oninput="renderGrid()"></div>
-        <div class="filters">
-            <button class="filter-btn active" onclick="setFilter('all',this)">Все</button>
-            <button class="filter-btn" onclick="setFilter('registration',this)">Регистрация</button>
-            <button class="filter-btn" onclick="setFilter('jam',this)">Джем</button>
-            <button class="filter-btn" onclick="setFilter('voting',this)">Голосование</button>
-            <button class="filter-btn" onclick="setFilter('finished',this)">Завершены</button>
-        </div>
-    </div>
-
-    <div class="grid" id="grid"></div>
-    <div class="empty" id="empty" style="display:none"><div class="ico">🔍</div><p>Спринты не найдены</p></div>
-</div>
-
-<!-- Модалка просмотра -->
-<div class="overlay" id="view-overlay" onclick="closeView(event)">
-    <div class="modal" id="view-modal" onclick="event.stopPropagation()"></div>
-</div>
-
-<!-- Модалка регламента / соглашения -->
-<div class="rules-consent-overlay" id="rules-consent-overlay" onclick="closeRulesConsent(event)">
-    <div class="rules-consent-modal" onclick="event.stopPropagation()">
-        <h3 id="consent-title">📜 Перед участием</h3>
-
-        <div class="consent-cols">
-            <div id="consent-rules-block">
-                <div class="consent-section-label">Регламент</div>
-                <div class="rules-body" id="rules-body"></div>
+        <div class="jv-head">
+            <div>
+                <h1 class="jv-title"><?= $resultsOut ? 'Итоги голосования' : 'Оцените работы' ?></h1>
+                <div class="jv-sub"><?= h($sprint['title']) ?><?php
+                    if (!$votingOpen && $expertWindow) echo ' · оценка жюри до ' . date('d.m.Y H:i', $eEnd);
+                    elseif ($resultsOut)               echo ' · голосование завершено';
+                    elseif ($vEnd)                     echo ' · голосование до ' . date('d.m.Y H:i', $vEnd);
+                ?></div>
             </div>
+            <a href="/jams/participant.php?sprint_id=<?= (int)$sprint_id ?>" class="jv-back">← К странице джема</a>
+        </div>
 
-            <div id="consent-agreement-block">
-                <div class="consent-section-label">Пользовательское соглашение</div>
-                <div class="rules-body" id="agreement-body"></div>
+        <?php if (!$resultsOut): ?>
+        <div class="jv-rules" id="rules">
+            <button type="button" class="jv-rules-btn" id="rulesBtn" aria-expanded="false">
+                Как устроено голосование
+                <svg class="jv-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="jv-rules-body">
+                <p><b>Участники:</b> 10 баллов на все работы — распределяйте как считаете нужным.</p>
+                <p><b>Эксперты:</b> по 10 баллов на каждую работу.</p>
+                <p><b>Сначала откройте работу</b> — оценка разблокируется после этого.</p>
+                <p><b>Оценку можно менять</b> до конца голосования: нажмите другую цифру, 0 — снять голос.</p>
+                <p><b>За свою работу голосовать нельзя.</b></p>
+                <?php if ($iAmExpert && $eEnd): ?>
+                    <p><b>Для жюри:</b> оценки принимаются до <?= date('d.m.Y H:i', $eEnd) ?>, даже после окончания общего голосования.</p>
+                <?php endif; ?>
             </div>
         </div>
+        <?php endif; ?>
 
-        <label class="consent-check" for="consent-accept">
-            <input type="checkbox" id="consent-accept" onchange="document.getElementById('consent-agree-btn').disabled = !this.checked">
-            <span>Я прочитал(а) и принимаю регламент и пользовательское соглашение джема</span>
-        </label>
-
-        <div class="actions">
-            <button class="btn-decline" onclick="closeRulesConsent()">Отказаться</button>
-            <button class="btn-agree" id="consent-agree-btn" onclick="agreeToRules()" disabled>Принять и продолжить</button>
+        <?php if ($awardsCfg && $revealed): ?>
+        <?php if (!$resultsOut): ?>
+        <div class="jv-timer" id="jvTimer" data-left="<?= max(0, $awardsCfg['reveal_ts'] - $now) ?>">
+            <div class="jv-online" id="jvOnline" hidden title="Сейчас на этой странице"><i></i><span></span></div>
+            <div class="jv-timer-title">Победителей объявим <?= date('d.m в H:i', $awardsCfg['reveal_ts']) ?> (МСК)</div>
+            <div class="jv-timer-clock" aria-live="off">
+                <span><b data-u="d">0</b><small>дн</small></span>
+                <span><b data-u="h">00</b><small>час</small></span>
+                <span><b data-u="m">00</b><small>мин</small></span>
+                <span><b data-u="s">00</b><small>сек</small></span>
+            </div>
+            <div class="jv-prizes">
+                <?php foreach ($awardsCfg['awards'] as $aw): ?>
+                    <span><b><?= h($aw['prize']) ?></b><?= h($aw['title']) ?></span>
+                <?php endforeach; ?>
+            </div>
         </div>
-    </div>
-</div>
-
-<!-- Модалка регистрации -->
-<div class="overlay" id="register-overlay" onclick="closeRegister(event)">
-    <div class="modal modal-sm" onclick="event.stopPropagation()">
-        <div class="modal-head">
-            <h3 id="reg-modal-title" style="color:#e8ddf0;font-size:18px;font-weight:800">Регистрация на спринт</h3>
-            <button class="btn-close" onclick="closeRegister()">✕</button>
+        <?php else: ?>
+        <div class="jv-awards">
+            <?php foreach ($awardsCfg['awards'] as $aw): $ws = $awardWinners[$aw['key']] ?? []; ?>
+            <section class="jv-award">
+                <div class="jv-award-prize"><?= h($aw['prize']) ?></div>
+                <div class="jv-award-title"><?= h($aw['title']) ?></div>
+                <?php if ($ws): ?>
+                <div class="jv-winners">
+                    <?php foreach ($ws as $w): ?>
+                    <a class="jv-winner" href="/g/<?= (int)$w['id'] ?>">
+                        <img src="<?= h($w['icon_url'] ?: ($w['path_to_cover'] ?: $COVER_FALLBACK)) ?>" alt="" loading="lazy" decoding="async">
+                        <span><b><?= h($w['name']) ?></b><small><?= $aw['by'] === 'votes'
+                            ? (int)$w['c_pts'] . ' баллов · ' . (int)$w['c_n'] . ' голосовавших'
+                            : 'выбор команды' ?></small></span>
+                    </a>
+                    <?php endforeach; ?>
+                </div>
+                <?php if (count($ws) > 1): ?><div class="jv-award-note">Победу делят</div><?php endif; ?>
+                <?php else: ?>
+                <div class="jv-award-note">Победитель не определён</div>
+                <?php endif; ?>
+            </section>
+            <?php endforeach; ?>
         </div>
-        <form id="register-form" onsubmit="submitRegistration(event)">
-            <input type="hidden" id="reg-sprint-id" value="">
-            <div class="form-group">
-                <label class="form-label">Тип участия</label>
-                <div class="radio-group">
-                    <label><input type="radio" name="participant_type" value="solo" checked onchange="toggleTeamFields()"> Соло</label>
-                    <label><input type="radio" name="participant_type" value="team" onchange="toggleTeamFields()"> Команда</label>
+        <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if (!$revealed): ?>
+            <div class="jv-empty" style="padding:80px 20px;">
+                <strong>Работы откроются <?= date('d.m.Y H:i', $vStart) ?></strong>
+                Список и голосование станут доступны в момент старта.
+            </div>
+        <?php else: ?>
+
+        <div class="jv-bar">
+            <div class="jv-stats">
+                <?php if ($isHost): ?>
+                    <div class="jv-note">Вы организатор джема — голосовать нельзя, результаты видны.</div>
+                <?php elseif ($resultsOut): ?>
+                    <div class="jv-note">Итоги подведены. Работы расположены по убыванию баллов.</div>
+                <?php elseif (!$canVote): ?>
+                    <div class="jv-note"><?= $votingOver ? 'Голосование завершено.' : 'Голосование ещё не открыто.' ?> Результаты ниже.</div>
+                <?php else: ?>
+                    <?php if (!$votingOpen && $expertWindow): ?>
+                        <?php /* Общее голосование закрыто, но у жюри свой срок. */ ?>
+                        <div class="jv-note warn">Общее голосование завершено. Вам как эксперту оценки доступны до <?= date('d.m.Y H:i', $eEnd) ?>.</div>
+                    <?php endif; ?>
+                    <div class="jv-stat">
+                        <span class="jv-stat-label">Осталось баллов</span>
+                        <span class="jv-stat-value"><b id="remaining"><?= $remaining ?></b> из <?= $budget ?><?= $iAmExpert ? ' · эксперт' : '' ?></span>
+                        <span class="jv-meter"><i id="budgetMeter" style="width:<?= $budget ? max(0, min(100, round($remaining / $budget * 100))) : 0 ?>%"></i></span>
+                    </div>
+                    <div class="jv-stat">
+                        <span class="jv-stat-label">Оценено работ</span>
+                        <span class="jv-stat-value"><b id="ratedN"><?= $ratedCount ?></b> из <?= $liveCount ?></span>
+                        <span class="jv-meter <?= $ratedCount >= $liveCount && $liveCount ? 'done' : '' ?>" id="rateMeterWrap"><i id="rateMeter" style="width:<?= $liveCount ? round($ratedCount / $liveCount * 100) : 0 ?>%"></i></span>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="jv-controls">
+                <?php if (!$resultsOut): ?>
+                <div class="jv-seg" id="filters">
+                    <button type="button" class="jv-chip-btn active" data-filter="all">Все<span class="jv-n" data-n="all"></span></button>
+                    <button type="button" class="jv-chip-btn" data-filter="unrated">Не оценённые<span class="jv-n" data-n="unrated"></span></button>
+                    <button type="button" class="jv-chip-btn" data-filter="rated">Оценённые<span class="jv-n" data-n="rated"></span></button>
+                    <button type="button" class="jv-chip-btn" data-filter="unopened">Не открытые<span class="jv-n" data-n="unopened"></span></button>
+                </div>
+                <?php endif; ?>
+                <div class="jv-search" id="searchBar">
+                    <span class="jv-search-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+                    <input type="text" id="gameSearch" placeholder="Поиск работы..." autocomplete="off">
+                    <button type="button" class="jv-search-clear" id="searchClear" aria-label="Очистить">&times;</button>
                 </div>
             </div>
-            <div id="solo-fields">
-                <div class="form-group"><label class="form-label">Псевдоним (никнейм)</label><input class="form-input" id="reg-alias" placeholder="Ваш игровой ник" value="<?= htmlspecialchars($currentUsername) ?>"></div>
-                <div class="form-group"><label class="form-label">Город</label><input class="form-input" id="reg-city" placeholder="Город"></div>
-                <div class="form-group"><label class="form-label">О себе</label><textarea class="form-textarea" id="reg-extra" rows="3" placeholder="Расскажите о своих навыках, опыте..."></textarea></div>
-                <div class="form-group"><label class="form-label">Ссылки – каждая с новой строки</label><textarea class="form-textarea" id="reg-links" rows="2" placeholder="https://..."></textarea></div>
-            </div>
-            <div id="team-fields" style="display:none;">
-                <p style="color:rgba(255,255,255,.5);font-size:13px;margin-bottom:12px;">Остальные участники команды регистрируются отдельно.</p>
-                <div class="form-group"><label class="form-label">Ваш псевдоним в команде</label><input class="form-input" id="reg-team-alias" placeholder="Ваш ник" value="<?= htmlspecialchars($currentUsername) ?>"></div>
-                <div class="form-group"><label class="form-label">Город</label><input class="form-input" id="reg-team-city" placeholder="Город"></div>
-                <div class="form-group"><label class="form-label">О вас</label><textarea class="form-textarea" id="reg-team-extra" rows="3" placeholder="Ваши навыки, роль в команде..."></textarea></div>
-                <div class="form-group"><label class="form-label">Ваши ссылки</label><textarea class="form-textarea" id="reg-team-links" rows="2" placeholder="https://..."></textarea></div>
-            </div>
-            <div class="modal-actions" style="border-top:none;padding-top:0;margin-top:10px;">
-                <button type="submit" class="btn-submit" style="width:100%;">Зарегистрироваться</button>
-            </div>
-        </form>
+        </div>
 
-        <!-- Шаг 2: Команда (после успешной регистрации) -->
-        <div id="team-step" style="display:none;">
-            <div id="team-step-body"></div>
-            <div class="modal-actions" style="border-top:1px solid rgba(255,255,255,.07);padding-top:14px;margin-top:16px;">
-                <button type="button" class="btn-team" style="flex:1;cursor:pointer;" onclick="finishRegistration()">Продолжить соло</button>
+        <div class="jv-count" id="resultCount"></div>
+
+        <div class="jv-grid" id="gamesGrid">
+            <?php if (empty($gamesLive)): ?>
+                <div class="jv-empty"><strong>Проверенных работ пока нет</strong><?= $gamesPending ? 'Смотрите раздел «на проверке» ниже' : 'Загляните позже' ?></div>
+            <?php else: foreach ($gamesLive as $g):
+                $gid     = (int)$g['id'];
+                $cover   = $g['icon_url'] ?: ($g['path_to_cover'] ?: $COVER_FALLBACK);
+                $my      = $g['my_points'] !== null ? (int)$g['my_points'] : 0;
+                $isMine  = !empty($g['developer']) && isset($myStudios[(int)$g['developer']]);
+                $opened  = isset($played[$gid]) || $my > 0;
+                $canRate = $canVote && !$isMine;
+            ?>
+            <article class="jv-card<?= $my > 0 ? ' rated' : '' ?>"
+                     id="card-<?= $gid ?>"
+                     data-name="<?= h(mb_strtolower($g['name'])) ?>"
+                     data-rated="<?= $my > 0 ? '1' : '0' ?>"
+                     data-opened="<?= $opened ? '1' : '0' ?>">
+
+                <a class="jv-cover" href="/g/<?= $gid ?>" target="_blank" rel="noopener" data-open="<?= $gid ?>">
+                    <img src="<?= h($cover) ?>" alt="" loading="lazy" decoding="async">
+                    <div class="jv-tags">
+                        <?php if ($resultsOut && isset($rank[$gid])): ?><span class="jv-tag rank">№<?= (int)$rank[$gid] ?></span><?php endif; ?>
+                        <?php foreach ($winTags[$gid] ?? [] as $wt): ?><span class="jv-tag gold">🏆 <?= h($wt) ?></span><?php endforeach; ?>
+                        <?php if ($isMine): ?><span class="jv-tag mine">ваша работа</span><?php endif; ?>
+                        <?php if (!empty($g['vt_report_url'])): ?>
+                            <span class="jv-tag ok">проверено</span>
+                        <?php endif; ?>
+                        <?php if (!empty($picks[$gid])): ?><span class="jv-tag gold">выбор эксперта</span><?php endif; ?>
+                    </div>
+                </a>
+
+                <div class="jv-body">
+                    <a class="jv-name" href="/g/<?= $gid ?>" target="_blank" rel="noopener" data-open="<?= $gid ?>"><?= h($g['name']) ?></a>
+                    <?php if (!empty($g['short_description'])): ?>
+                        <div class="jv-desc"><?= h($g['short_description']) ?></div>
+                    <?php endif; ?>
+
+                    <?php if (!empty($picks[$gid])): ?>
+                        <div class="jv-desc" style="color:var(--jv-gold)">Выбор экспертов: <?= h(implode(', ', $picks[$gid])) ?></div>
+                    <?php endif; ?>
+
+                    <?php if ($iAmExpert && !$isMine && !$resultsOut): $mine = isset($myPicks[$gid]); ?>
+                        <button type="button" class="jv-chip-btn <?= $mine ? 'active' : '' ?>" id="pick-<?= $gid ?>"
+                                data-pick="<?= $gid ?>" style="align-self:flex-start"><?= $mine ? '★ ваш выбор' : '☆ отметить как выбор' ?></button>
+                    <?php endif; ?>
+
+                    <?php if ($showTotals): ?>
+                    <div class="jv-agg">
+                        <span><b id="pts-<?= $gid ?>"><?= (int)$g['total_points'] ?></b> очк. · <span id="vtr-<?= $gid ?>"><?= (int)$g['voters'] ?></span> голос.</span>
+                        <?php if ($showNames && !empty($allVotes[$gid])): ?>
+                            <button type="button" class="jv-link" data-votes="<?= $gid ?>">кто голосовал</button>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($showNames && !empty($allVotes[$gid])): ?>
+                        <div class="jv-votes" id="av-<?= $gid ?>">
+                            <?php foreach ($allVotes[$gid] as $v): ?>
+                                <div class="jv-vrow"><span><?= h($v['username']) ?><?= $v['is_expert'] ? ' 🏅' : '' ?></span><span><?= (int)$v['points'] ?></span></div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php endif; ?>
+
+                    <div class="jv-rate">
+                        <a class="jv-play<?= ($opened && !$resultsOut) ? ' done' : '' ?>" id="play-<?= $gid ?>"
+                           href="/g/<?= $gid ?>" target="_blank" rel="noopener" data-open="<?= $gid ?>">
+                            <?= $resultsOut ? 'Открыть игру ↗' : ($opened ? 'Открыть ещё раз ↗' : 'Открыть работу ↗') ?>
+                        </a>
+
+                        <?php if ($isMine): ?>
+                            <div class="jv-hint" style="color:var(--jv-muted)">Своя работа — оценка недоступна.</div>
+                        <?php elseif ($canRate): ?>
+                            <div class="jv-scale<?= $opened ? '' : ' locked' ?>" id="scale-<?= $gid ?>" role="group" aria-label="Оценка">
+                                <?php for ($v = 0; $v <= 10; $v++): ?>
+                                    <button type="button" class="jv-pt<?= $v === $my ? ' on' : '' ?>"
+                                            data-vote="<?= $gid ?>" data-points="<?= $v ?>"
+                                            <?= $opened ? '' : 'disabled' ?>><?= $v ?></button>
+                                <?php endfor; ?>
+                            </div>
+                            <div class="jv-hint" id="hint-<?= $gid ?>" style="<?= $opened ? 'display:none' : '' ?>">Откройте работу, чтобы оценить</div>
+                            <div class="jv-mine" id="my-<?= $gid ?>" style="<?= $my ? '' : 'display:none' ?>">ваша оценка: <span><?= $my ?></span></div>
+                        <?php elseif ($my): ?>
+                            <div class="jv-mine">ваша оценка: <?= $my ?></div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </article>
+            <?php endforeach; endif; ?>
+        </div>
+
+        <?php if (!empty($gamesPending)): ?>
+        <div class="jv-section">
+            <div class="jv-section-title">На проверке экспертами</div>
+            <div class="jv-section-sub">Работы прикреплены к джему, но ещё не прошли модерацию. Голосование откроется после одобрения.</div>
+            <div class="jv-grid">
+                <?php foreach ($gamesPending as $g): $gid = (int)$g['id']; $cover = $g['icon_url'] ?: ($g['path_to_cover'] ?: $COVER_FALLBACK); ?>
+                <article class="jv-card pending">
+                    <div class="jv-cover">
+                        <img src="<?= h($cover) ?>" alt="" loading="lazy" decoding="async">
+                        <div class="jv-tags"><span class="jv-tag gold">на проверке</span></div>
+                    </div>
+                    <div class="jv-body">
+                        <div class="jv-name"><?= h($g['name']) ?></div>
+                        <?php if (!empty($g['short_description'])): ?><div class="jv-desc"><?= h($g['short_description']) ?></div><?php endif; ?>
+                    </div>
+                </article>
+                <?php endforeach; ?>
             </div>
         </div>
+        <?php endif; ?>
+
+        <?php endif; ?>
     </div>
-</div>
+</main>
 
-<!-- Модалка создания -->
-<div class="overlay" id="create-overlay" onclick="closeCreateOverlay(event)">
-    <div class="modal" style="max-width:600px;" onclick="event.stopPropagation()">
-        <div class="modal-head">
-            <h2 style="color:#e8ddf0;font-size:18px;font-weight:800">Создать спринт</h2>
-            <button class="btn-close" onclick="closeCreate()">✕</button>
-        </div>
-        <div class="tabs" style="border-bottom:1px solid rgba(255,255,255,.1);">
-            <button class="tab-btn active" onclick="goStep(1)">1. Основное</button>
-            <button class="tab-btn" onclick="goStep(2)">2. Даты</button>
-            <button class="tab-btn" onclick="goStep(3)">3. Призы и эксперты</button>
-        </div>
-        <div class="step-panel active" id="step1">
-            <div class="form-group"><label class="form-label">Логотип</label><input type="file" id="f-logo" accept="image/*" class="form-input"><div id="logo-preview" style="margin-top:10px"></div></div>
-            <div class="form-group"><label class="form-label">Название *</label><input class="form-input" id="f-title" placeholder="Pixel Chaos Sprint #4"></div>
-            <div class="form-group"><label class="form-label">Описание *</label><textarea class="form-textarea" id="f-desc" rows="3"></textarea></div>
-            <div class="form-group"><label class="form-label">Тема</label><input class="form-input" id="f-theme" placeholder="Киберпанк / Выживание / ..."></div>
-            <div class="form-group"><label class="form-label">Теги (через запятую)</label><input class="form-input" id="f-tags" placeholder="Unity, 48h, Пиксель-арт"></div>
-            <div class="form-group"><label class="form-label">Регламент (Markdown)</label><textarea class="form-textarea" id="f-rules" rows="4" placeholder="Правила участия, требования к работам..."></textarea></div>
-            <div class="form-group"><label class="form-label">Полезные ссылки (каждая с новой строки)</label><textarea class="form-textarea" id="f-links" rows="2" placeholder="https://..."></textarea></div>
-            <div class="form-nav"><button class="btn-next" onclick="goStep(2)">Далее →</button></div>
-        </div>
-        <div class="step-panel" id="step2">
-            <div class="form-group"><label class="form-label">Регистрация с</label><input class="form-input" type="datetime-local" id="f-reg-start"></div>
-            <div class="form-group"><label class="form-label">Регистрация до</label><input class="form-input" type="datetime-local" id="f-reg-end"></div>
-            <div class="form-group"><label class="form-label">Начало джема</label><input class="form-input" type="datetime-local" id="f-jam-start"></div>
-            <div class="form-group"><label class="form-label">Окончание джема</label><input class="form-input" type="datetime-local" id="f-jam-end"></div>
-            <div class="form-group"><label class="form-label">Голосование с</label><input class="form-input" type="datetime-local" id="f-vote-start"></div>
-            <div class="form-group"><label class="form-label">Голосование до</label><input class="form-input" type="datetime-local" id="f-vote-end"></div>
-            <div class="form-group"><label class="form-label">Макс. участников</label><input class="form-input" type="number" id="f-maxp" value="100"></div>
-            <div class="form-nav"><button class="btn-back" onclick="goStep(1)">← Назад</button><button class="btn-next" onclick="goStep(3)">Далее →</button></div>
-        </div>
-        <div class="step-panel" id="step3">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span class="section-title">Призы</span><button class="btn-add" onclick="addPrize()">+ Добавить</button></div>
-            <div id="prizes-list"></div>
-            <div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 10px"><span class="section-title">Эксперты</span><button class="btn-add" onclick="addExpert()">+ Добавить эксперта</button></div>
-            <div id="experts-list"></div>
-            <div class="form-nav"><button class="btn-back" onclick="goStep(2)">← Назад</button><button class="btn-submit" onclick="submitSprint()">Опубликовать</button></div>
-        </div>
-    </div>
-</div>
-
-<div id="loading-overlay">
-    <img src="/swad/static/img/intro_conturjam.gif" alt="Загрузка...">
-</div>
+<div class="jv-toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-    const sprintsData    = <?php echo json_encode($sprints, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
-    const allUsers       = <?php echo json_encode($allUsers, JSON_HEX_TAG); ?>;
-    const sprintFromGet  = <?php echo (int)$sprintFromGet; ?>;
-    const currentUsername = <?php echo json_encode($currentUsername); ?>;
-    const isLoggedIn     = <?php echo json_encode($isLoggedIn); ?>;
+(function () {
+    'use strict';
 
-    let sprints        = sprintsData;
-    let userSprintIds  = <?php echo json_encode($userSprintIds); ?>;
-    let curFilter      = 'all';
-    let prizes         = [{ place: '1', reward: '' }];
-    let selectedExperts = [];
-    let pendingSprintId = null;
-    let regSprintId    = null;   // спринт, в который только что зарегались
+    const SPRINT_ID    = <?= (int)$sprint_id ?>;
+    const CSRF         = <?= json_encode(csrf_token()) ?>;
+    const MY_EXPERT_ID = <?= (int)($myExpertId ?? 0) ?>;
+    const LIVE_COUNT   = <?= (int)$liveCount ?>;
+    const BUDGET       = <?= (int)$budget ?>;
+    const RESULTS_OUT  = <?= $resultsOut ? 'true' : 'false' ?>;   // итоги объявлены — голосования нет
 
-    const viewOverlay     = document.getElementById('view-overlay');
-    const viewModal       = document.getElementById('view-modal');
-    const rulesOverlay    = document.getElementById('rules-consent-overlay');
-    const rulesBody       = document.getElementById('rules-body');
-    const registerOverlay = document.getElementById('register-overlay');
+    const grid  = document.getElementById('gamesGrid');
+    const toast = document.getElementById('toast');
+    let toastTimer;
 
-    function escapeHtml(str) {
-        if (!str) return '';
-        return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+    function showToast(msg, isErr) {
+        toast.textContent = msg;
+        toast.classList.toggle('err', !!isErr);
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
     }
 
-    function formatDateRange(start, end) {
-        if (!start) return '—';
-        const d1 = new Date(start);
-        const d2 = end ? new Date(end) : null;
-        if (d2) return d1.toLocaleDateString('ru-RU') + ' – ' + d2.toLocaleDateString('ru-RU');
-        return d1.toLocaleDateString('ru-RU');
-    }
 
-    function renderSprintFaq(raw) {
-        if (!raw || !raw.trim())
-            return '<p style="color:rgba(255,255,255,.3);">Пока пусто</p>';
-
-        const blocks = raw.split(/\n(?=##\s)/);
-        const items = [];
-        blocks.forEach(block => {
-            const m = block.match(/^##\s*(.+?)\n([\s\S]*)$/);
-            if (m) items.push({ q: m[1].trim(), a: m[2].trim() });
-            else if (block.trim().startsWith('##')) items.push({ q: block.replace(/^##\s*/, '').trim(), a: '' });
-        });
-        if (!items.length) return `<div class="faq-fallback">${markdownToHtml(raw)}</div>`;
-
-        return items.map(it => `
-            <div class="faq-item">
-                <div class="faq-q" onclick="this.closest('.faq-item').classList.toggle('open')">
-                    <span>${escapeHtml(it.q)}</span>
-                    <span class="faq-chevron">⌄</span>
-                </div>
-                <div class="faq-a">${markdownToHtml(it.a)}</div>
-            </div>`).join('');
-    }
-
-    function markdownToHtml(text) {
-        if (!text) return '';
-        let html = escapeHtml(text);
-        html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
-        html = html.replace(/^## (.*$)/gim,  '<h2>$1</h2>');
-        html = html.replace(/^# (.*$)/gim,   '<h1>$1</h1>');
-        html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-        html = html.replace(/\*(.+?)\*/g,     '<em>$1</em>');
-        html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-        html = html.replace(/(?<![">])(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-        html = html.replace(/^\- (.*$)/gim, '<li>$1</li>');
-        html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
-        html = html.replace(/\n/g, '<br>');
-        return html;
-    }
-
-    function badgeHtml(phase) {
-        const map = {
-            registration: 'Регистрация', upcoming: 'Скоро', jam: 'Джем',
-            voting: 'Голосование', finished: 'Завершён', pre_jam: 'Скоро джем', post_jam: 'Пост-джем'
-        };
-        return `<span class="badge">${map[phase] || phase}</span>`;
-    }
-
-    function updateStats() {
-        const t = document.getElementById('stat-total');
-        const m = document.getElementById('stat-members');
-        const a = document.getElementById('stat-active');
-        if (t) t.textContent = sprints.length;
-        if (m) m.textContent = sprints.reduce((s, x) => s + (x.current_participants || 0), 0);
-        if (a) a.textContent = sprints.filter(s => s.phase !== 'finished').length;
-    }
-
-    const phaseMap = {
-        upcoming: 'Скоро', registration: 'Регистрация', pre_jam: 'Скоро джем',
-        jam: 'Джем', post_jam: 'Завершён джем', voting: 'Голосование', finished: 'Завершён'
-    };
-
-    /* ===== renderGrid ===== */
-    function renderGrid() {
-        const q = document.getElementById('search')?.value.toLowerCase() || '';
-        const filtered = sprints.filter(s => {
-                /* Было `phase === curFilter`: переменная phase объявлена ниже,
-                   внутри filtered.forEach, и в колбэке .filter() её ещё нет.
-                   Отсюда ReferenceError: phase is not defined — фильтрация
-                   падала целиком при первом же клике по любой вкладке. */
-                const matchesFilter = curFilter === 'all' || s.phase === curFilter
-                   || (curFilter === 'registration' && s.reg_open);
-                return matchesFilter &&
-                   (s.title.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
-        });
-        const grid  = document.getElementById('grid');
-        const empty = document.getElementById('empty');
-        if (!grid) return;
-        if (filtered.length === 0) {
-            grid.innerHTML = '';
-            if (empty) empty.style.display = 'block';
-            updateStats();
-            return;
+    /* Обратный отсчёт. Остаток приходит с сервера (data-left), а не из
+       часов браузера — их часто сбивают. На нуле один раз перезагружаем
+       страницу: победителя рисует сервер. */
+    (function () {
+        const t = document.getElementById('jvTimer');
+        if (!t || t.classList.contains('done')) return;
+        const end = Date.now() + (+t.dataset.left) * 1000;
+        const el  = u => t.querySelector('[data-u="' + u + '"]');
+        const pad = n => String(n).padStart(2, '0');
+        function tick() {
+            const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+            el('d').textContent = Math.floor(left / 86400);
+            el('h').textContent = pad(Math.floor(left % 86400 / 3600));
+            el('m').textContent = pad(Math.floor(left % 3600 / 60));
+            el('s').textContent = pad(left % 60);
+            if (left <= 0) { setTimeout(() => location.reload(), 1500); return; }
+            setTimeout(tick, 250);
         }
-        if (empty) empty.style.display = 'none';
-        let html = '';
-        filtered.forEach(s => {
-            const phase     = s.phase || 'finished';
-            const phaseText = phaseMap[phase] || phase;
-            const tags      = (s.tags ? s.tags.split(',') : []).map(t => `<span class="tag">${escapeHtml(t.trim())}</span>`).join('');
-            const banner    = s.logo_url ? `background-image:url('${escapeHtml(s.logo_url)}');background-size:cover;background-position:center;` : '';
+        tick();
+    })();
 
-            html += `<div class="card" onclick="openView(${s.id})">
-                <div class="card-banner" style="${banner}">
-                    ${s.logo_url ? `<img src="${escapeHtml(s.logo_url)}" alt="" style="display:none">` : ''}
-                </div>
-                <div class="card-desc">${escapeHtml(s.title)}</div>
-                <div class="tags">${tags}</div>
-                <div class="card-stats">
-                  <div class="stat-box"><div class="s-lbl">Статус</div><div class="s-val">${(s.badges || [phaseText]).join(' · ')}</div></div>
-                    <div class="stat-box"><div class="s-lbl">Регистрация</div><div class="s-val">${s.dates_reg || '—'}</div></div>
-                    <div class="stat-box"><div class="s-lbl">Джем</div><div class="s-val">${s.dates_jam || '—'}</div></div>
-                    <a href="/jams/vote" class="btn-vote">Посмотреть билды</a>
-                </div>
-               ${(() => {
-                    const total   = s.current_participants || 0;
-                    const inTeams = s.members_in_teams || 0;
-                    const solo    = Math.max(0, total - inTeams);
-                    const soloPct = total ? (solo / total * 100) : 0;
-                    const teamPct = total ? (inTeams / total * 100) : 0;
-                    return `<div class="comp-wrap">
-                    <div class="comp-head"><span>Участники</span><span>${total} / ${s.max_participants}</span></div>
-                    <div class="comp-bar">
-                        <div class="comp-seg comp-seg-solo" style="width:${soloPct}%"></div>
-                        <div class="comp-seg comp-seg-team" style="width:${teamPct}%"></div>
-                    </div>
-                    <div class="comp-legend">
-                        <span class="comp-dot solo"></span>${solo} соло
-                        <span class="comp-dot team" style="margin-left:8px"></span>${inTeams} в командах${(s.teams_count|0) ? ` · команд: ${s.teams_count}` : ''}
-                    </div>
-                </div>`;
-                })()}
-            </div>`;
-        });
-        grid.innerHTML = html;
-        updateStats();
-    }
-
-    /* ===== openView ===== */
-    function openView(id) {
-        const sprint = sprints.find(s => s.id == id);
-        if (!sprint) return;
-
-        const phase    = sprint.phase || 'finished';
-        const isJoined = userSprintIds.includes(sprint.id);
-        const canRate  = sprint.can_rate && phase === 'voting';
-
-        const descHtml  = markdownToHtml(sprint.description || '');
-        const rulesHtml = markdownToHtml(sprint.rules || '');
-        const faqHtml = renderSprintFaq(sprint.faq || '');
-        const agreementHtml = renderSprintFaq(sprint.agreement || '');
-
-        const linksHtml = markdownToHtml(sprint.useful_links || '');
-
-        const prizesHtml = (sprint.prizes || []).map((p, i) => {
-            const medal = ['🥇','🥈','🥉'][i] || '🎖';
-            return `<div class="prize-item"><span style="font-size:20px">${medal}</span><div><div class="pi-place">${p.place_num} место</div><div class="pi-reward">${escapeHtml(p.reward)}</div></div></div>`;
-        }).join('') || '<p style="color:rgba(255,255,255,.3);">Нет призов</p>';
-
-        const expertsHtml = (sprint.experts || []).map(e => {
-    const av   = e.avatar
-        ? `<img src="${escapeHtml(e.avatar)}" style="width:38px;height:38px;border-radius:8px;object-fit:cover;">`
-        : '<span style="font-size:22px">👤</span>';
-    const sub  = [e.role, e.company].filter(Boolean).map(escapeHtml).join(' · ');
-    const name = e.contact
-        ? `<a href="${escapeHtml(e.contact)}" target="_blank" rel="noopener" style="color:#e8ddf0;text-decoration:none;border-bottom:1px dotted rgba(255,255,255,.3);">${escapeHtml(e.username)}</a>`
-        : escapeHtml(e.username);
-    return `<div class="expert-item">${av}<div><div class="ex-name">${name}</div><div class="ex-role">${sub || 'Эксперт'}</div></div></div>`;
-}).join('') || '<p style="color:rgba(255,255,255,.3);">Жюри пока не назначено</p>';
-
-        const logoHtml  = sprint.logo_url ? `<img src="${escapeHtml(sprint.logo_url)}" alt="logo">` : '🎮';
-        const themeHtml = sprint.theme ? `<p><strong>Тема:</strong> ${escapeHtml(sprint.theme)}</p>` : '';
-
-        let actionButton = '';
-        if (isJoined) {
-            actionButton = `<a href="participant.php?sprint_id=${sprint.id}" class="btn-join">Панель участника</a>`;
-        } else {
-            const canJoin = sprint.reg_open || ['registration','upcoming','pre_jam'].includes(phase);
-            actionButton = canJoin
-                ? `<button class="btn-join" onclick="startJoin(${sprint.id})">Участвовать</button>`
-                : `<button class="btn-join" disabled>Регистрация закрыта</button>`;
+    /* «Сейчас ждут итогов»: heartbeat раз в 20 с, только пока вкладка видна.
+       sid живёт в localStorage — одна вкладка и десять вкладок одного браузера = 1 человек. */
+    (function () {
+        const box = document.getElementById('jvOnline');
+        if (!box) return;
+        let sid = '';
+        try { sid = localStorage.getItem('dsPresenceSid') || ''; } catch (e) {}
+        if (!/^[a-f0-9]{32}$/.test(sid)) {
+            sid = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+            try { localStorage.setItem('dsPresenceSid', sid); } catch (e) {}
         }
-
-        viewModal.innerHTML = `
-            <div class="modal-head">
-                <div class="modal-title-row">
-                    <span class="modal-banner">${logoHtml}</span>
-                    <div>
-                        <div style="display:flex;gap:8px;align-items:center;">
-                            ${(sprint.badges || []).map(b => `<span class="badge">${escapeHtml(b)}</span>`).join(' ')}
-                            <span style="font-size:12px;color:rgba(255,255,255,.4);">${sprint.current_participants || 0} участников</span>
-                        </div>
-                        <div class="modal-h2">${escapeHtml(sprint.title)}</div>
-                        <div class="modal-host">Организатор: ${escapeHtml(sprint.host_name || 'Dustore')}</div>
-                    </div>
-                </div>
-                <button class="btn-close" onclick="closeView()">✕</button>
-            </div>
-            <div class="tabs">
-                <button class="tab-btn active" data-tab="overview">Обзор</button>
-                <button class="tab-btn" data-tab="dates">Даты</button>
-                <button class="tab-btn" data-tab="prizes">Призы и эксперты</button>
-                <button class="tab-btn" data-tab="progress">Прогресс</button>
-                ${sprint.rules       ? `<button class="tab-btn" data-tab="rules">Регламент</button>` : ''}
-                ${sprint.useful_links ? `<button class="tab-btn" data-tab="links">Ссылки</button>` : ''}
-                ${sprint.faq ? `<button class="tab-btn" data-tab="faq">FAQ</button>` : ''}
-                ${sprint.agreement ? `<button class="tab-btn" data-tab="agreement">Соглашение</button>` : ''}
-            </div>
-            <div class="view-body">
-            <div class="tab-panel active" id="tab-overview">
-                <div class="desc-content" id="desc-content"><div class="desc-text">${descHtml}</div></div>
-                ${themeHtml}
-            </div>
-            <div class="tab-panel" data-panel="progress"><div id="progress-table">Загрузка…</div></div>
-            <div class="tab-panel" id="tab-dates">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;color:rgba(255,255,255,.7);">
-                    <div><strong>Регистрация:</strong> ${formatDateRange(sprint.registration_start, sprint.registration_end)}</div>
-                    <div><strong>Джем:</strong> ${formatDateRange(sprint.jam_start, sprint.jam_end)}</div>
-                    <div><strong>Голосование:</strong> ${formatDateRange(sprint.voting_start, sprint.voting_end)}</div>
-                    <div><strong>Макс. участников:</strong> ${sprint.max_participants}</div>
-                </div>
-            </div>
-            <div class="tab-panel" id="tab-prizes">
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;">
-                    <div><strong>Призы</strong><br>${prizesHtml}</div>
-                    <div><strong>Эксперты</strong><br>${expertsHtml}</div>
-                </div>
-            </div>
-            ${sprint.rules        ? `<div class="tab-panel" id="tab-rules"><div style="color:rgba(255,255,255,.7);line-height:1.7;">${rulesHtml}</div></div>` : ''}
-            ${sprint.useful_links ? `<div class="tab-panel" id="tab-links"><div style="color:rgba(255,255,255,.7);line-height:1.7;">${linksHtml}</div></div>` : ''}
-            ${sprint.faq ? `<div class="tab-panel" id="tab-faq"><div class="faq-list">${faqHtml}</div></div>` : ''}
-            ${sprint.agreement ? `<div class="tab-panel" id="tab-agreement"><div class="faq-list">${agreementHtml}</div></div>` : ''}
-            </div><!-- /view-body -->
-            <div class="modal-actions">
-                ${actionButton}
-                ${canRate ? `<a href="/jams/vote?id=${sprint.id}" class="btn-rate">Оценить</a>` : ''}
-                <button class="btn-team" onclick="event.stopPropagation();window.location.href='/l4t?jam_id=${sprint.id}&action=create_team';">Команда</button>
-                <button class="btn-team" onclick="event.stopPropagation();window.location.href='/jams/jam1';">Страница джема</button>
-                <button class="btn-share" onclick="event.stopPropagation();shareSprint(${sprint.id})">Поделиться</button>
-            </div>
-        `;
-
-        viewModal.querySelectorAll('.tab-btn').forEach(btn => {
-            btn.addEventListener('click', function() {
-                viewModal.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                viewModal.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-                this.classList.add('active');
-                const panel = document.getElementById('tab-' + this.dataset.tab);
-                if (panel) panel.classList.add('active');
-            });
-        });
-
-        async function loadProgress(sprintId) {
-    const box = document.getElementById('progress-table');
-    if (!box) return;
-    const r = await fetch(`/swad/controllers/jams/get_progress.php?sprint_id=${sprintId}`).then(r => r.json());
-    if (!r.success) { box.innerHTML = `<p style="color:rgba(255,255,255,.35)">${r.message || 'Ошибка'}</p>`; return; }
-    if (!r.rows.length) { box.innerHTML = '<p style="color:rgba(255,255,255,.35)">Участников пока нет</p>'; return; }
-    box.innerHTML = `
-      <table style="width:100%;border-collapse:collapse;font-size:13px;">
-        <thead><tr style="color:rgba(255,255,255,.4);font-size:11px;text-transform:uppercase;letter-spacing:.06em;">
-          <th style="text-align:left;padding:6px 8px;">Участник</th>
-          <th style="text-align:left;padding:6px 8px;width:34%;">Готовность</th>
-          <th style="text-align:left;padding:6px 8px;">Стадия</th>
-          <th style="text-align:left;padding:6px 8px;">Движок</th>
-        </tr></thead>
-        <tbody>${r.rows.map(row => `
-          <tr style="border-top:1px solid rgba(255,255,255,.07);">
-            <td style="padding:8px;">
-              ${row.type === 'team' ? '🛡️' : '👤'} ${escapeHtml(row.name)}
-              ${row.type === 'team' ? `<span style="color:rgba(255,255,255,.3);font-size:11px;"> · ${row.members} чел.</span>` : ''}
-            </td>
-            <td style="padding:8px;">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <div style="flex:1;height:6px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden;">
-                  <div style="height:100%;width:${row.percent}%;background:#c32178;"></div>
-                </div>
-                <span style="font-size:12px;min-width:34px;text-align:right;">${row.percent}%</span>
-              </div>
-            </td>
-            <td style="padding:8px;">${escapeHtml(row.stage_label)}</td>
-            <td style="padding:8px;color:rgba(255,255,255,.55);">${row.engine ? escapeHtml(row.engine) : '—'}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>`;
-}
-
-        viewOverlay.style.display = 'flex';
-        if (history.pushState) history.pushState({sprint: sprint.id}, '', window.location.pathname + '?sprint=' + sprint.id);
-        const dc = document.getElementById('desc-content');
-        if (dc) dc.classList.remove('expanded');
-    }
-
-    function closeView(e) {
-        if (e && e.target !== viewOverlay) return;
-        viewOverlay.style.display = 'none';
-        if (history.pushState) history.pushState({}, '', window.location.pathname);
-    }
-
-    function toggleDesc() {
-        const c = document.getElementById('desc-content');
-        if (!c) return;
-        c.classList.toggle('expanded');
-        const btn = document.querySelector('.desc-more-btn');
-        if (btn) btn.textContent = c.classList.contains('expanded') ? 'Свернуть' : 'Ещё';
-    }
-
-    function shareSprint(id) {
-        navigator.clipboard.writeText(window.location.origin + window.location.pathname + '?sprint=' + id);
-        alert('Ссылка скопирована');
-    }
-
-    function startJoin(sprintId) {
-        if (!isLoggedIn) {
-            if (confirm('Для участия необходимо авторизоваться. Перейти на страницу входа?'))
-                window.location.href = '/login?backUrl=' + encodeURIComponent(window.location.href);
-            return;
+        let timer = 0;
+        async function beat() {
+            clearTimeout(timer);
+            if (document.visibilityState !== 'visible') return;
+            try {
+                const r = await fetch('/swad/controllers/jams/presence.php', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                    body: JSON.stringify({ sprint_id: SPRINT_ID, sid })
+                });
+                const j = await r.json();
+                if (j.ok) { box.hidden = false; box.querySelector('span').textContent = 'ждут итогов: ' + j.online; }
+            } catch (e) {}
+            timer = setTimeout(beat, 20000);
         }
-        const sprint = sprints.find(s => s.id == sprintId);
-        if (!sprint) return;
+        document.addEventListener('visibilitychange', beat);
+        beat();
+    })();
 
-        if (sprint.rules || sprint.agreement) {
-            pendingSprintId = sprintId;
+    const rules = document.getElementById('rules');
+    const rulesBtn = document.getElementById('rulesBtn');
+    if (rules && rulesBtn) {
+        rulesBtn.addEventListener('click', () => {
+            const open = rules.classList.toggle('open');
+            rulesBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    }
 
-            const rulesBlock = document.getElementById('consent-rules-block');
-            if (sprint.rules) {
-                rulesBody.innerHTML = markdownToHtml(sprint.rules);
-                rulesBlock.style.display = '';
-            } else {
-                rulesBlock.style.display = 'none';
-            }
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll('.jv-card'));
 
-            const agrBlock = document.getElementById('consent-agreement-block');
-            if (sprint.agreement) {
-                document.getElementById('agreement-body').innerHTML = markdownToHtml(sprint.agreement);
-                agrBlock.style.display = '';
-            } else {
-                agrBlock.style.display = 'none';
-            }
 
-            const chk = document.getElementById('consent-accept');
-            chk.checked = false;
-            document.getElementById('consent-agree-btn').disabled = true;
+    const searchInput = document.getElementById('gameSearch');
+    const searchBar   = document.getElementById('searchBar');
+    const searchClear = document.getElementById('searchClear');
+    const countEl     = document.getElementById('resultCount');
+    const filtersWrap = document.getElementById('filters');
+    let filter = 'all';
 
-            rulesOverlay.style.display = 'flex';
-        } else {
-            openRegister(sprintId);
+    const plural = n => { const d = n % 10, h = n % 100;
+        if (d === 1 && h !== 11) return 'работа';
+        if (d >= 2 && d <= 4 && (h < 12 || h > 14)) return 'работы';
+        return 'работ'; };
+
+    function matchFilter(card) {
+        if (filter === 'unrated')  return card.dataset.rated  !== '1';
+        if (filter === 'rated')    return card.dataset.rated  === '1';
+        if (filter === 'unopened') return card.dataset.opened !== '1';
+        return true;
+    }
+
+    function refreshCounts() {
+        if (!filtersWrap) return;
+        const n = { all: cards.length, unrated: 0, rated: 0, unopened: 0 };
+        cards.forEach(c => {
+            if (c.dataset.rated === '1') n.rated++; else n.unrated++;
+            if (c.dataset.opened !== '1') n.unopened++;
+        });
+        filtersWrap.querySelectorAll('[data-n]').forEach(el => {
+            el.textContent = n[el.dataset.n];
+        });
+    }
+
+    function apply() {
+        const q = (searchInput?.value || '').toLowerCase().trim();
+        let shown = 0;
+        cards.forEach(c => {
+            const hit = (!q || (c.dataset.name || '').includes(q)) && matchFilter(c);
+            c.hidden = !hit;
+            if (hit) shown++;
+        });
+        if (searchBar) searchBar.classList.toggle('has-value', q !== '');
+        if (countEl) {
+            countEl.textContent = shown === cards.length
+                ? shown + ' ' + plural(shown)
+                : shown + ' ' + plural(shown) + ' из ' + cards.length;
         }
     }
 
-    function closeRulesConsent(e) {
-        if (e && e.target !== rulesOverlay) return;
-        rulesOverlay.style.display = 'none';
-        pendingSprintId = null;
+    if (searchInput) {
+        let t;
+        searchInput.addEventListener('input', () => { clearTimeout(t); t = setTimeout(apply, 110); });
+        searchInput.addEventListener('keydown', e => { if (e.key === 'Escape') { searchInput.value = ''; apply(); } });
     }
+    if (searchClear) searchClear.addEventListener('click', () => { searchInput.value = ''; apply(); searchInput.focus(); });
 
-    function agreeToRules() {
-        if (!document.getElementById('consent-accept').checked) return;
-        if (pendingSprintId) {
-            rulesOverlay.style.display = 'none';
-            openRegister(pendingSprintId);
-            pendingSprintId = null;
-        }
-    }
-
-    function openRegister(sprintId) {
-        if (!isLoggedIn) { window.location.href = '/login?backUrl=' + encodeURIComponent(window.location.href); return; }
-        document.getElementById('reg-sprint-id').value = sprintId;
-        document.getElementById('reg-alias').value = currentUsername;
-        ['reg-city','reg-extra','reg-links','reg-team-city','reg-team-extra','reg-team-links'].forEach(id => {
-            const el = document.getElementById(id); if (el) el.value = '';
-        });
-        document.getElementById('reg-team-alias').value = currentUsername;
-        document.querySelector('input[name="participant_type"][value="solo"]').checked = true;
-        toggleTeamFields();
-        document.getElementById('register-form').style.display = 'block';
-        document.getElementById('team-step').style.display = 'none';
-        document.getElementById('reg-modal-title').textContent = 'Регистрация на спринт';
-        registerOverlay.style.display = 'flex';
-    }
-
-    function closeRegister(e) {
-        if (e && e.target !== registerOverlay) return;
-        registerOverlay.style.display = 'none';
-        const f = document.getElementById('register-form');
-        const ts = document.getElementById('team-step');
-        if (f) f.style.display = 'block';
-        if (ts) ts.style.display = 'none';
-        const title = document.getElementById('reg-modal-title');
-        if (title) title.textContent = 'Регистрация на спринт';
-    }
-
-    function toggleTeamFields() {
-        const t = document.querySelector('input[name="participant_type"]:checked').value;
-        document.getElementById('solo-fields').style.display  = t === 'solo' ? 'block' : 'none';
-        document.getElementById('team-fields').style.display  = t === 'team' ? 'block' : 'none';
-    }
-
-    async function submitRegistration(e) {
-        e.preventDefault();
-        const sprintId = document.getElementById('reg-sprint-id').value;
-        const type = document.querySelector('input[name="participant_type"]:checked').value;
-        const p = type === 'solo' ? '' : '-team';
-        const fd = new FormData();
-        fd.append('sprint_id',        sprintId);
-        fd.append('participant_type', type);
-        fd.append('alias',      document.getElementById('reg' + p + '-alias')?.value.trim()  || currentUsername);
-        fd.append('city',       document.getElementById('reg' + p + '-city')?.value.trim()   || '');
-        fd.append('extra_info', document.getElementById('reg' + p + '-extra')?.value.trim()  || '');
-        fd.append('links',      document.getElementById('reg' + p + '-links')?.value.trim()  || '');
-        try {
-            const resp   = await fetch('/swad/controllers/jams/join_sprint.php', { method: 'POST', body: fd });
-            const result = await resp.json();
-            if (result.success) {
-                const idx = sprints.findIndex(s => s.id == sprintId);
-                if (idx !== -1) { sprints[idx].current_participants = result.new_count; userSprintIds.push(parseInt(sprintId)); }
-                regSprintId = parseInt(sprintId);
-                renderGrid();
-                showTeamStep(regSprintId);
-            } else { alert('Ошибка: ' + result.message); }
-        } catch (err) { alert('Ошибка соединения: ' + err.message); }
-    }
-
-    /* ===== Шаг «Команда» после регистрации ===== */
-    function teamApiJ(url, payload) {
-        return fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) }).then(r => r.json());
-    }
-
-    function showTeamStep(sprintId) {
-        document.getElementById('register-form').style.display = 'none';
-        document.getElementById('team-step').style.display = 'block';
-        document.getElementById('reg-modal-title').textContent = 'Команда';
-        const body = document.getElementById('team-step-body');
-        body.innerHTML = '<p style="color:rgba(255,255,255,.5);font-size:13px;">Загрузка…</p>';
-
-        fetch(`/swad/controllers/jams/get_team.php?sprint_id=${sprintId}`)
-            .then(r => r.json())
-            .then(state => {
-                if (state.has_team)                       renderTeamStepView(state);
-                else if (state.pending_invites?.length)   renderTeamStepInvites(sprintId, state.pending_invites);
-                else                                      renderTeamStepCreate(sprintId);
-            })
-            .catch(() => { body.innerHTML = '<p style="color:#f88;font-size:13px;">Не удалось загрузить. Можно продолжить соло.</p>'; });
-    }
-
-    function renderTeamStepCreate(sprintId) {
-        document.getElementById('team-step-body').innerHTML = `
-            <p style="color:rgba(255,255,255,.6);font-size:13px;margin-bottom:14px;">Вы зарегистрированы. Соберите команду или продолжите соло.</p>
-            <div class="form-group"><label class="form-label">Название команды</label><input class="form-input" id="ts-name" maxlength="120" placeholder="Например, Pixel Wizards"></div>
-            <div class="form-group"><label class="form-label">Описание</label><textarea class="form-textarea" id="ts-desc" rows="2" maxlength="2000" placeholder="Кого ищете, что за проект..."></textarea></div>
-            <div class="ts-input-row">
-                <div style="flex:1;"><label class="form-label">Видимость</label>
-                    <select class="form-input" id="ts-vis"><option value="public">Публичная</option><option value="private">Приватная</option></select></div>
-                <div style="width:110px;"><label class="form-label">Лимит</label>
-                    <input class="form-input" id="ts-limit" type="number" min="2" max="20" value="5"></div>
-            </div>
-            <button type="button" class="btn-submit" style="width:100%;margin-top:6px;" onclick="createTeamStep(${sprintId})">Создать команду</button>`;
-    }
-
-    function createTeamStep(sprintId) {
-        const name = document.getElementById('ts-name').value.trim();
-        if (!name) { alert('Введите название команды'); return; }
-        teamApiJ('/swad/controllers/jams/create_team.php', {
-            sprint_id: sprintId,
-            team_name: name,
-            team_desc: document.getElementById('ts-desc').value.trim(),
-            visibility: document.getElementById('ts-vis').value,
-            team_limit: parseInt(document.getElementById('ts-limit').value) || 5,
-        }).then(d => {
-            if (!d.success) { alert(d.message || 'Ошибка'); return; }
-            showTeamStep(sprintId);
+    if (filtersWrap) {
+        filtersWrap.addEventListener('click', e => {
+            const btn = e.target.closest('[data-filter]');
+            if (!btn) return;
+            filter = btn.dataset.filter;
+            filtersWrap.querySelectorAll('[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+            apply();
         });
     }
 
-    function renderTeamStepView(state) {
-        const t = state.team;
-        const members = (state.members || []).map(m =>
-            `<div class="ts-member">${m.member_role==='captain'?'👑':'👤'} ${escapeHtml(m.username)}${m.member_role==='captain'?' <span style="color:rgba(255,255,255,.4);font-size:11px;">капитан</span>':''}</div>`
-        ).join('');
-        let html = `
-            <div style="font-weight:700;font-size:15px;margin-bottom:2px;">${escapeHtml(t.team_name)}</div>
-            <div style="font-size:11px;color:rgba(255,255,255,.4);margin-bottom:10px;">${state.members.length} / ${t.team_limit} · ${t.visibility==='private'?'приватная':'публичная'}</div>
-            <div style="border-top:1px solid rgba(255,255,255,.08);padding-top:8px;">${members}</div>`;
-        if (state.is_captain) {
-            html += `
-                <div class="ts-input-row" style="margin-top:14px;">
-                    <input class="form-input" id="ts-inv" placeholder="Ник участника (от 4 символов)" autocomplete="off">
-                    <button type="button" class="btn-submit" style="flex:none;padding:9px 16px;" onclick="inviteStep(${t.id})">Пригласить</button>
-                </div>
-                <div class="ts-msg" id="ts-inv-msg"></div>`;
-        }
-        document.getElementById('team-step-body').innerHTML = html;
-        const inp = document.getElementById('ts-inv');
-        if (inp) attachTeamStepAutocomplete(inp, t.sprint_id);
-    }
 
-    function inviteStep(teamId) {
-        const nick = document.getElementById('ts-inv').value.trim();
-        if (!nick) return;
-        teamApiJ('/swad/controllers/jams/invite_member.php', { team_id: teamId, username: nick }).then(d => {
-            const m = document.getElementById('ts-inv-msg');
-            m.textContent = d.message || (d.success ? 'Приглашение отправлено' : 'Ошибка');
-            m.style.color = d.success ? '#5b8def' : '#f88';
-            if (d.success) document.getElementById('ts-inv').value = '';
-        });
-    }
-
-    function renderTeamStepInvites(sprintId, invites) {
-        const rows = invites.map(inv => `
-            <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06);">
-                <div style="flex:1;font-size:13px;">«${escapeHtml(inv.team_name)}»<div style="font-size:11px;color:rgba(255,255,255,.35);">от ${escapeHtml(inv.inviter)}</div></div>
-                <button type="button" class="btn-submit" style="flex:none;padding:7px 12px;" onclick="acceptInviteStep(${inv.invite_id},${sprintId})">Принять</button>
-            </div>`).join('');
-        document.getElementById('team-step-body').innerHTML = `
-            <p style="color:rgba(255,255,255,.6);font-size:13px;margin-bottom:10px;">Вас уже приглашали в команды:</p>
-            ${rows}
-            <button type="button" class="btn-team" style="width:100%;margin-top:14px;cursor:pointer;" onclick="renderTeamStepCreate(${sprintId})">Или создать свою команду</button>`;
-    }
-
-    function acceptInviteStep(inviteId, sprintId) {
-        teamApiJ('/swad/controllers/jams/respond_invite.php', { invite_id: inviteId, action: 'accept' }).then(d => {
-            if (!d.success) { alert(d.message || 'Ошибка'); return; }
-            showTeamStep(sprintId);
-        });
-    }
-
-    function finishRegistration() {
-        const sid = regSprintId;
-        document.getElementById('register-form').style.display = 'block';
-        document.getElementById('team-step').style.display = 'none';
-        document.getElementById('reg-modal-title').textContent = 'Регистрация на спринт';
-        registerOverlay.style.display = 'none';
-        closeView();
-        if (sid) openView(sid);
-    }
-
-    function attachTeamStepAutocomplete(input, sprintId) {
-        const wrap = document.createElement('div'); wrap.style.cssText = 'position:relative;flex:1;';
-        input.parentNode.insertBefore(wrap, input); wrap.appendChild(input); input.style.width = '100%';
-        const dd = document.createElement('div');
-        dd.style.cssText = 'position:absolute;left:0;right:0;top:100%;z-index:50;background:#1c0c2a;border:1px solid rgba(195,33,120,.35);border-radius:8px;margin-top:4px;max-height:180px;overflow:auto;display:none;';
-        wrap.appendChild(dd);
-        let timer;
-        input.addEventListener('input', () => {
-            const q = input.value.trim(); clearTimeout(timer);
-            if (q.length < 4) { dd.style.display = 'none'; return; }
-            timer = setTimeout(() => {
-                fetch(`/swad/controllers/jams/search_participants.php?sprint_id=${sprintId}&q=${encodeURIComponent(q)}`)
-                    .then(r => r.json())
-                    .then(list => {
-                        if (!list.length) { dd.innerHTML = '<div style="padding:8px 10px;color:rgba(255,255,255,.4);font-size:13px;">Никого не найдено</div>'; }
-                        else dd.innerHTML = list.map(u => {
-                            const handle = u.username || u.telegram_username || '';
-                            const disp   = u.username || ('@' + (u.telegram_username||''));
-                            return `<div class="ts-ac" data-u="${escapeHtml(handle)}" style="padding:7px 10px;cursor:pointer;font-size:13px;color:#e8ddf0;">${escapeHtml(disp)}</div>`;
-                        }).join('');
-                        dd.style.display = 'block';
-                    });
-            }, 250);
-        });
-        dd.addEventListener('click', e => { const it = e.target.closest('.ts-ac'); if (!it) return; input.value = it.dataset.u; dd.style.display = 'none'; });
-        document.addEventListener('click', e => { if (!wrap.contains(e.target)) dd.style.display = 'none'; });
-    }
-
-    function setFilter(f, el) {
-        curFilter = f;
-        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-        el.classList.add('active');
-        renderGrid();
-    }
-
-    // ---------- Создание спринта ----------
-    function openCreate() {
-        prizes = [{ place: '1', reward: '' }];
-        selectedExperts = [];
-        ['f-title','f-desc','f-theme','f-tags','f-rules','f-links',
-         'f-reg-start','f-reg-end','f-jam-start','f-jam-end','f-vote-start','f-vote-end'].forEach(id => {
-            const el = document.getElementById(id); if (el) el.value = '';
-        });
-        document.getElementById('f-maxp').value = '100';
-        document.getElementById('f-logo').value = '';
-        document.getElementById('logo-preview').innerHTML = '';
-        buildPrizes(); renderExpertsSelects(); goStep(1);
-        document.getElementById('create-overlay').style.display = 'flex';
-    }
-
-    function closeCreate() { document.getElementById('create-overlay').style.display = 'none'; }
-    function closeCreateOverlay(e) { if (e.target === document.getElementById('create-overlay')) closeCreate(); }
-
-    function goStep(n) {
-        document.querySelectorAll('.step-panel').forEach(p => p.classList.remove('active'));
-        document.querySelectorAll('#create-overlay .tab-btn').forEach(b => b.classList.remove('active'));
-        document.getElementById('step' + n)?.classList.add('active');
-        document.querySelector('#create-overlay .tab-btn:nth-child(' + n + ')')?.classList.add('active');
-    }
-
-    function buildPrizes() {
-        const c = document.getElementById('prizes-list'); if (!c) return;
-        c.innerHTML = prizes.map((p, i) => `
-            <div class="dynamic-row">
-                <span style="font-size:18px;flex-shrink:0">${['🥇','🥈','🥉'][i] || '🎖'}</span>
-                <input value="${escapeHtml(p.reward)}" placeholder="Приз за ${p.place} место" oninput="prizes[${i}].reward=this.value">
-                ${i > 0 ? `<button class="btn-remove" onclick="removePrize(${i})">✕</button>` : ''}
-            </div>`).join('');
-    }
-    function addPrize()        { prizes.push({ place: String(prizes.length+1), reward:'' }); buildPrizes(); }
-    function removePrize(idx)  { prizes.splice(idx,1); prizes.forEach((p,i) => p.place=String(i+1)); buildPrizes(); }
-
-    function renderExpertsSelects() {
-        const c = document.getElementById('experts-list'); if (!c) return;
-        c.innerHTML = selectedExperts.map((uid, idx) => `
-            <div class="dynamic-row">
-                <select onchange="updateExpert(${idx},this.value)" style="flex:2;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:9px 12px;color:#e8ddf0;font-size:13px;outline:none;">
-                    <option value="">-- Выберите пользователя --</option>
-                    ${allUsers.map(u => `<option value="${u.id}" ${u.id==uid?'selected':''}>${escapeHtml(u.username)} (${u.role||'пользователь'})</option>`).join('')}
-                </select>
-                <button class="btn-remove" onclick="removeExpert(${idx})">✕</button>
-            </div>`).join('');
-        if (!selectedExperts.length) c.innerHTML = '<div style="color:rgba(255,255,255,.3);padding:8px 0;">Нет экспертов, нажмите «Добавить эксперта»</div>';
-    }
-    function addExpert()              { selectedExperts.push(''); renderExpertsSelects(); }
-    function updateExpert(idx, val)   { selectedExperts[idx] = val ? parseInt(val) : ''; }
-    function removeExpert(idx)        { selectedExperts.splice(idx,1); renderExpertsSelects(); }
-
-    async function submitSprint() {
-        const title = document.getElementById('f-title')?.value.trim();
-        const desc  = document.getElementById('f-desc')?.value.trim();
-        if (!title || !desc) { alert('Заполните название и описание'); return; }
-        const fd = new FormData();
-        fd.append('title', title); fd.append('description', desc);
-        fd.append('theme',       document.getElementById('f-theme')?.value.trim()  || '');
-        fd.append('tags',        document.getElementById('f-tags')?.value.trim()   || '');
-        fd.append('rules',       document.getElementById('f-rules')?.value.trim()  || '');
-        fd.append('useful_links',document.getElementById('f-links')?.value.trim()  || '');
-        fd.append('registration_start', document.getElementById('f-reg-start')?.value  || '');
-        fd.append('registration_end',   document.getElementById('f-reg-end')?.value    || '');
-        fd.append('jam_start',          document.getElementById('f-jam-start')?.value  || '');
-        fd.append('jam_end',            document.getElementById('f-jam-end')?.value     || '');
-        fd.append('voting_start',       document.getElementById('f-vote-start')?.value || '');
-        fd.append('voting_end',         document.getElementById('f-vote-end')?.value   || '');
-        fd.append('max_participants',   document.getElementById('f-maxp')?.value || '100');
-        const logo = document.getElementById('f-logo')?.files[0];
-        if (logo) fd.append('logo', logo);
-        fd.append('prizes',  JSON.stringify(prizes.filter(p => p.reward.trim())));
-        fd.append('experts', JSON.stringify(selectedExperts.filter(id => id)));
-        try {
-            const r = await (await fetch('/swad/controllers/create_sprint.php', { method:'POST', body:fd })).json();
-            if (r.success) { alert('Спринт создан!'); closeCreate(); location.reload(); }
-            else alert('Ошибка: ' + r.message);
-        } catch (e) { alert('Ошибка: ' + e.message); }
-    }
-
-    document.addEventListener('DOMContentLoaded', () => {
-        renderGrid();
-        if (sprintFromGet) setTimeout(() => openView(sprintFromGet), 300);
-        window.addEventListener('popstate', e => e.state?.sprint ? openView(e.state.sprint) : closeView());
-        document.addEventListener('click', e => {
-            if (e.target === viewOverlay)     closeView();
-            if (e.target === rulesOverlay)    closeRulesConsent();
-            if (e.target === registerOverlay) closeRegister();
-        });
-        document.getElementById('f-logo')?.addEventListener('change', function() {
-            const p = document.getElementById('logo-preview');
-            if (this.files[0]) { p.innerHTML = `<img src="${URL.createObjectURL(this.files[0])}" style="max-width:100px;border-radius:8px">`; }
-            else p.innerHTML = '';
-        });
+    /* Разблокируем шкалу оценок только когда сервер подтвердил, что открытие
+       засчиталось (веб-игра — тут запуск и есть игра). Для скачиваемых работ
+       jam_play.php намеренно ничего не пишет (success:false, skipped:true) —
+       право голоса даёт только реальное скачивание на странице игры, — и
+       раньше шкала всё равно разблокировалась по одному клику, а сам голос
+       потом отклонялся сервером: человек открывал работу, видел, что можно
+       оценивать, жал на балл — и получал отказ «сначала скачайте игру». */
+    document.addEventListener('click', e => {
+        const link = e.target.closest('[data-open]');
+        if (!link || RESULTS_OUT) return;
+        const gid = parseInt(link.dataset.open, 10);
+        fetch('/swad/controllers/jams/jam_play.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+            body: JSON.stringify({ sprint_id: SPRINT_ID, game_id: gid, csrf: CSRF })
+        }).then(r => r.json()).then(r => {
+            if (r && r.success) unlock(gid);
+            else if (r && r.skipped) needDownload(gid);
+        }).catch(() => {});
     });
 
-    // Наклон кнопок (и в .grid, и вне её) — Float3D, общие настройки сайта.
-    // Кнопки внутри .grid, дорисованные позже, подхватываются сами.
-    window.Float3D?.register('.btn-primary, .btn-join, .btn-team, .btn-share, .btn-next, .btn-submit, .btn-back, .btn-add, .btn-remove, .filter-btn, .nav-btn, .tab-btn, .step-tab, .btn-close');
+    function needDownload(gid) {
+        const card = document.getElementById('card-' + gid);
+        if (!card || card.dataset.opened === '1') return;   // уже засчитано раньше — не откатываем подсказку
+        const hint = document.getElementById('hint-' + gid);
+        if (hint) hint.textContent = 'Скачайте игру на её странице, чтобы оценить';
+    }
 
-    // Анимация поиска
-    (function() {
-        const sw = document.querySelector('.search-wrap'), si = document.querySelector('.search-input');
-        if (!sw || !si) return;
-        sw.addEventListener('mousemove', e => {
-            const r = sw.getBoundingClientRect();
-            const nx = (e.clientX-r.left)/r.width*2-1, ny = (e.clientY-r.top)/r.height*10-5;
-            sw.style.transform = `perspective(400px) rotateX(${-5*ny}deg) rotateY(${5*nx}deg) translateY(-2px)`;
-        });
-        sw.addEventListener('mouseleave', () => sw.style.transform = '');
-        si.addEventListener('input', function() {
-            this.classList.remove('shake-it'); void this.offsetWidth; this.classList.add('shake-it');
-            this.addEventListener('animationend', function f() { this.classList.remove('shake-it'); this.removeEventListener('animationend',f); });
-        });
-    })();
-</script>
+    function unlock(gid) {
+        const card = document.getElementById('card-' + gid);
+        if (!card || card.dataset.opened === '1') return;
+        card.dataset.opened = '1';
+        const scale = document.getElementById('scale-' + gid);
+        if (scale) {
+            scale.classList.remove('locked');
+            scale.querySelectorAll('.jv-pt').forEach(b => { b.disabled = false; });
+        }
+        const hint = document.getElementById('hint-' + gid);
+        if (hint) hint.style.display = 'none';
+        const play = document.getElementById('play-' + gid);
+        if (play) { play.classList.add('done'); play.textContent = 'Открыть ещё раз ↗'; }
+        refreshCounts();
+        apply();
+    }
 
-<style>
 
-.btn-vote {
-    display: inline-block;
-    padding: 12px 24px;
-    background: linear-gradient(135deg, #ff6b6b, #ee5a24); /* Яркий градиент */
-    color: #fff;
-    font-weight: 700;
-    font-size: 16px;
-    text-align: center;
-    text-decoration: none;
-    border-radius: 8px;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(238, 90, 36, 0.4);
-    border: none;
-    cursor: pointer;
-}
+    let busy = false;
+    grid.addEventListener('click', async e => {
+        const btn = e.target.closest('[data-vote]');
+        if (!btn || btn.disabled || busy) return;
 
-.btn-vote:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(238, 90, 36, 0.6);
-    background: linear-gradient(135deg, #ff4757, #c0392b);
-}
+        const gid    = parseInt(btn.dataset.vote, 10);
+        const points = parseInt(btn.dataset.points, 10);
+        const scale  = document.getElementById('scale-' + gid);
+        const prev   = scale.querySelector('.jv-pt.on');
 
-@keyframes shakeSearch {
-    0%,100% { transform:translateX(0) rotateX(0) rotateY(0); }
-    20% { transform:translateX(-3px) rotate(-1deg); }
-    40% { transform:translateX(3px) rotate(1deg); }
-    60% { transform:translateX(-2px) rotate(-.5deg); }
-    80% { transform:translateX(2px) rotate(.5deg); }
-}
-.shake-it { animation: shakeSearch .3s ease-in-out; }
-</style>
-<script>
-(function(){var l=document.createElement('link');l.rel='stylesheet';l.href='/swad/css/scrollbar.css';document.head.appendChild(l);})();
+        busy = true;
+        scale.querySelectorAll('.jv-pt').forEach(b => b.classList.toggle('on', b === btn));
+
+        try {
+            const r = await fetch('/swad/controllers/jams/save_vote.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                body: JSON.stringify({ sprint_id: SPRINT_ID, game_id: gid, points, csrf: CSRF })
+            }).then(r => r.json());
+
+            if (!r.success) {
+                // откатываем подсветку, чтобы UI не врал про сохранённый балл
+                scale.querySelectorAll('.jv-pt').forEach(b => b.classList.toggle('on', b === prev));
+                showToast(r.message || 'Не удалось сохранить', true);
+                return;
+            }
+            afterVote(gid, r);
+            showToast(points === 0 ? 'Голос снят' : ('Оценка ' + points + ' сохранена'));
+        } catch (err) {
+            scale.querySelectorAll('.jv-pt').forEach(b => b.classList.toggle('on', b === prev));
+            showToast('Сеть недоступна', true);
+        } finally {
+            busy = false;
+        }
+    });
+
+    function afterVote(gid, d) {
+        const rem = document.getElementById('remaining');
+        if (rem && d.remaining_budget !== undefined) {
+            rem.textContent = d.remaining_budget;
+            const meter = document.getElementById('budgetMeter');
+            if (meter && BUDGET) meter.style.width = Math.max(0, Math.min(100, d.remaining_budget / BUDGET * 100)) + '%';
+        }
+        const pts = document.getElementById('pts-' + gid); if (pts && d.game_points !== undefined) pts.textContent = d.game_points;
+        const vtr = document.getElementById('vtr-' + gid); if (vtr && d.game_voters !== undefined) vtr.textContent = d.game_voters;
+
+        const card = document.getElementById('card-' + gid);
+        const has  = !!d.my_points;
+        card.dataset.rated = has ? '1' : '0';
+        card.classList.toggle('rated', has);
+
+        const mine = document.getElementById('my-' + gid);
+        if (mine) {
+            mine.style.display = has ? '' : 'none';
+            const span = mine.querySelector('span');
+            if (span) span.textContent = d.my_points;
+        }
+
+        const ratedN = document.getElementById('ratedN');
+        if (ratedN) {
+            const n = cards.filter(c => c.dataset.rated === '1').length;
+            ratedN.textContent = n;
+            const m = document.getElementById('rateMeter');
+            if (m && LIVE_COUNT) m.style.width = (n / LIVE_COUNT * 100) + '%';
+            const wrap = document.getElementById('rateMeterWrap');
+            if (wrap) wrap.classList.toggle('done', n >= LIVE_COUNT && LIVE_COUNT > 0);
+        }
+        refreshCounts();
+        apply();
+    }
+
+
+    grid.addEventListener('click', async e => {
+        const btn = e.target.closest('[data-pick]');
+        if (!btn) return;
+        const gid = parseInt(btn.dataset.pick, 10);
+        const on  = btn.classList.contains('active');
+        try {
+            const r = await fetch('/swad/controllers/jams/set_expert_pick.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
+                body: JSON.stringify({ sprint_id: SPRINT_ID, game_id: gid, expert_id: MY_EXPERT_ID,
+                                       action: on ? 'remove' : 'add', csrf: CSRF })
+            }).then(r => r.json());
+            if (!r.success) { showToast(r.message || 'Ошибка', true); return; }
+            btn.classList.toggle('active', !on);
+            btn.textContent = on ? '☆ отметить как выбор' : '★ ваш выбор';
+            showToast(r.message || (on ? 'Отметка снята' : 'Отмечено'));
+        } catch (err) { showToast('Сеть недоступна', true); }
+    });
+
+
+    grid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-votes]');
+        if (!btn) return;
+        const box = document.getElementById('av-' + btn.dataset.votes);
+        if (!box) return;
+        const open = box.classList.toggle('open');
+        btn.textContent = open ? 'скрыть' : 'кто голосовал';
+    });
+
+    refreshCounts();
+    apply();
+})();
 </script>
 </body>
 </html>

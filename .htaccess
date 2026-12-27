@@ -23,6 +23,9 @@ RewriteRule ^player/([^/]+)/?$ /player.php?username=$1 [L,QSA]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 
+RewriteRule ^auth/dustore/?$ /auth/dustore.php [L,QSA]
+RewriteRule ^auth/callback/?$ /auth/callback.php [L,QSA]
+
 # Скрыть расширение .php
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}\.php -f

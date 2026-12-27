@@ -50,6 +50,9 @@ $file_size    = (int)($_POST['file_size'] ?? 0);
 $studio_id    = (int)($_SESSION['studio_id'] ?? 0);
 $platform     = (string)($_POST['platform'] ?? '');
 
+error_log("BUILD_UPLOAD START: game={$project_id}, platform={$platform}");
+
+
 if (!$project_id)             bu_out(['success' => false, 'message' => 'project_id не передан']);
 if (!in_array($platform, BU_PLATFORMS, true)) bu_out(['success' => false, 'message' => 'Некорректная платформа']);
 if (!isset($_FILES['chunk'])) bu_out(['success' => false, 'message' => 'Чанк не получен']);
@@ -170,6 +173,8 @@ $conn->prepare("
     ON DUPLICATE KEY UPDATE build_url = VALUES(build_url), build_size = VALUES(build_size), updated_at = NOW()
 ")->execute(['gid' => $project_id, 'pl' => $platform, 'url' => $url, 'sz' => $real_size]);
 
+error_log("BUILD_UPLOAD SAVED: game={$project_id}, platform={$platform}, rows=" . $conn->query("SELECT COUNT(*) FROM game_builds WHERE game_id = " . (int)$project_id)->fetchColumn());
+
 // iOS в games не зеркалим: .ipa — не game_zip, он затёр бы активный билд для скачивания,
 // веб-плеера и VT-скана. iOS-билд раздаёт только source.json.
 if ($iosMeta) {
@@ -185,13 +190,38 @@ if ($iosMeta) {
 $oldLegacyUrl = $game['game_zip_url'] ?? '';
 $conn->prepare("
     UPDATE games
-    SET game_zip_url = :url, game_zip_size = :sz,
-        vt_sha256 = NULL, vt_status = 'queued', vt_report_url = NULL,
+    SET game_zip_url = :url,
+        game_zip_size = :sz,
+        vt_sha256 = NULL,
+        vt_status = 'queued',
+        vt_report_url = NULL,
+        moderation_status = 'draft',
+        status = IF(status = 'published', 'draft', status),
         updated_at = NOW()
     WHERE id = :id
-")->execute(['url' => $url, 'sz' => $real_size, 'id' => $project_id]);
+")->execute([
+    'url' => $url,
+    'sz' => $real_size,
+    'id' => $project_id
+]);
+
+$conn->prepare("DELETE FROM moderation_reviews WHERE game_id = ?")
+     ->execute([$project_id]);
 if ($oldLegacyUrl && $oldLegacyUrl !== $url && $oldLegacyUrl !== $oldPlatformUrl) {
-    try { $s3->deleteFile($oldLegacyUrl); } catch (\Throwable $e) { error_log('old legacy build delete: ' . $e->getMessage()); }
+    $checkBuild = $conn->prepare("
+        SELECT COUNT(*)
+        FROM game_builds
+        WHERE build_url = ?
+    ");
+    $checkBuild->execute([$oldLegacyUrl]);
+
+    if ((int)$checkBuild->fetchColumn() === 0) {
+        try {
+            $s3->deleteFile($oldLegacyUrl);
+        } catch (\Throwable $e) {
+            error_log('old legacy build delete: ' . $e->getMessage());
+        }
+    }
 }
 
 bu_out(['success' => true, 'done' => true, 'url' => $url, 'platform' => $platform, 'size_mb' => round($real_size / 1048576, 1)]);

@@ -16,7 +16,7 @@ require_once __DIR__ . '/../swad/controllers/csrf.php';
 require_once __DIR__ . '/../swad/controllers/mon/pay.php';
 require_once __DIR__ . '/../swad/controllers/mon/offer.php';
 
-$mn_consent_template_url = '/PUT_CONSENT_TEMPLATE_PATH_HERE';
+$mn_consent_template_url = 'dogovor.pdf';
 
 function mn_consent_schema(PDO $pdo): void
 {

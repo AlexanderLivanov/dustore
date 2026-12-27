@@ -24,6 +24,7 @@ $error_msg = '';
 // ---------------------------------------------------------------------
 // Сохранение простых полей (POST). Redirect-after-post, как в devs/edit.php.
 // ---------------------------------------------------------------------
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save') {
     $editId = (int)($_POST['id'] ?? 0);
 
@@ -32,7 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save'
     $before = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$before) {
-        header('Location: /expert/admin/games'); exit();
+        header('Location: /expert/admin/games');
+        exit();
     }
 
     $name         = trim($_POST['name'] ?? '');
@@ -40,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save'
     $short_desc   = trim($_POST['short_description'] ?? '');
     $description  = trim($_POST['description'] ?? '');
     $platforms    = implode(',', array_values(array_intersect(PLATFORM_ORDER, $_POST['platform'] ?? [])));
-    $release_date = $_POST['release_date'] !== '' ? $_POST['release_date'] : null;
+    $release_date = ($_POST['release_date'] ?? '') !== '' ? $_POST['release_date'] : null;
     $game_website = filter_var($_POST['game_website'] ?? '', FILTER_SANITIZE_URL);
     $trailer_url  = filter_var($_POST['trailer_url'] ?? '', FILTER_SANITIZE_URL);
     $languages    = trim($_POST['languages'] ?? '');
@@ -49,6 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save'
     $status       = in_array($_POST['status'] ?? '', STATUSES, true) ? $_POST['status'] : $before['status'];
     $mod_status   = in_array($_POST['moderation_status'] ?? '', MOD_STATUSES, true) ? $_POST['moderation_status'] : $before['moderation_status'];
     $hidden       = isset($_POST['hidden']) ? 1 : 0;
+
+    $oldStatus = (string)$before['status'];
+    $oldModStatus = (string)$before['moderation_status'];
+
+    if ($oldModStatus !== 'approved' && $mod_status === 'approved') {
+        $status = 'published';
+    }
 
     $pdo->prepare("
         UPDATE games SET
@@ -69,35 +78,133 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save'
             updated_at        = NOW()
         WHERE id = :id
     ")->execute([
-        'name' => $name, 'genre' => $genre, 'short' => $short_desc, 'desc' => $description,
-        'platforms' => $platforms, 'release' => $release_date, 'website' => $game_website,
-        'trailer' => $trailer_url, 'languages' => $languages, 'age' => $age_rating,
-        'price' => $price, 'status' => $status, 'mstatus' => $mod_status, 'hidden' => $hidden,
+        'name' => $name,
+        'genre' => $genre,
+        'short' => $short_desc,
+        'desc' => $description,
+        'platforms' => $platforms,
+        'release' => $release_date,
+        'website' => $game_website,
+        'trailer' => $trailer_url,
+        'languages' => $languages,
+        'age' => $age_rating,
+        'price' => $price,
+        'status' => $status,
+        'mstatus' => $mod_status,
+        'hidden' => $hidden,
         'id' => $editId,
     ]);
 
-    // Тот же журнал изменений, что и у студийного редактора — правки
-    // админа видно там же, откуда студия видит свои собственные.
     $logUser = (int)($_SESSION['USERDATA']['id'] ?? 0);
+
     log_game_diff($pdo, $editId, (int)$before['developer'], $logUser, [
         'name'              => [$before['name'] ?? '', $name],
         'genre'             => [$before['genre'] ?? '', $genre],
         'short_description' => [$before['short_description'] ?? '', $short_desc],
         'description'       => [$before['description'] ?? '', $description],
-        'platforms'         => [$before['platforms'] ?? '', $platforms],
-        'release_date'      => [$before['release_date'] ?? '', $release_date],
-        'game_website'      => [$before['game_website'] ?? '', $game_website],
-        'trailer_url'       => [$before['trailer_url'] ?? '', $trailer_url],
-        'languages'         => [$before['languages'] ?? '', $languages],
-        'age_rating'        => [$before['age_rating'] ?? '', $age_rating],
-        'price'             => [$before['price'] ?? '', $price],
-        'status'            => [$before['status'] ?? '', $status],
-        'moderation_status' => [$before['moderation_status'] ?? '', $mod_status],
-        'hidden'            => [$before['hidden'] ?? '', $hidden],
+        'platforms'          => [$before['platforms'] ?? '', $platforms],
+        'release_date'       => [$before['release_date'] ?? '', $release_date],
+        'game_website'       => [$before['game_website'] ?? '', $game_website],
+        'trailer_url'        => [$before['trailer_url'] ?? '', $trailer_url],
+        'languages'          => [$before['languages'] ?? '', $languages],
+        'age_rating'         => [$before['age_rating'] ?? '', $age_rating],
+        'price'              => [$before['price'] ?? '', $price],
+        'status'             => [$oldStatus, $status],
+        'moderation_status'  => [$oldModStatus, $mod_status],
+        'hidden'             => [$before['hidden'] ?? '', $hidden],
     ]);
 
-    header('Location: /expert/admin/games?id=' . $editId . '&saved=1'); exit();
+    $statusChanged = $oldStatus !== $status;
+    $modStatusChanged = $oldModStatus !== $mod_status;
+
+    if ($statusChanged || $modStatusChanged) {
+        try {
+            $mailFile = __DIR__ . '/../../swad/controllers/send_email.php';
+
+            if (is_file($mailFile)) {
+                require_once $mailFile;
+            }
+
+            if (is_file($mailFile)) {
+                require_once $mailFile;
+
+                $emailStmt = $pdo->prepare("
+                    SELECT DISTINCT u.email
+                    FROM staff st
+                    INNER JOIN users u ON u.telegram_id = st.telegram_id
+                    WHERE st.org_id = ?
+                      AND st.role = 'Владелец'
+                      AND u.email IS NOT NULL
+                      AND u.email <> ''
+                      AND u.email_verified = 1
+                ");
+
+                $emailStmt->execute([(int)$before['developer']]);
+                $emails = $emailStmt->fetchAll(PDO::FETCH_COLUMN);
+
+                $statusLabels = [
+                    'draft' => 'Черновик',
+                    'published' => 'Опубликовано',
+                ];
+
+                $modLabels = [
+                    'draft' => 'Черновик',
+                    'pending' => 'На проверке',
+                    'approved' => 'Одобрено',
+                    'rejected' => 'Отклонено',
+                    'revision' => 'На доработке',
+                ];
+
+                $changes = '';
+
+                if ($modStatusChanged) {
+                    $changes .= '<p><b>Статус модерации:</b> '
+                        . htmlspecialchars($modLabels[$oldModStatus] ?? $oldModStatus, ENT_QUOTES, 'UTF-8')
+                        . ' → '
+                        . htmlspecialchars($modLabels[$mod_status] ?? $mod_status, ENT_QUOTES, 'UTF-8')
+                        . '</p>';
+                }
+
+                if ($statusChanged) {
+                    $changes .= '<p><b>Статус игры:</b> '
+                        . htmlspecialchars($statusLabels[$oldStatus] ?? $oldStatus, ENT_QUOTES, 'UTF-8')
+                        . ' → '
+                        . htmlspecialchars($statusLabels[$status] ?? $status, ENT_QUOTES, 'UTF-8')
+                        . '</p>';
+                }
+
+                $gameName = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+                $gameUrl = 'https://dustore.ru/g/' . $editId;
+
+                $subject = 'Изменение статуса игры — Dustore';
+
+                $body = "
+                    <h2>Изменение статуса игры</h2>
+                    <p>Для вашей игры <b>{$gameName}</b> изменились статусы.</p>
+                    {$changes}
+                    <p><a href=\"{$gameUrl}\">Открыть страницу игры</a></p>
+                    <p>Dustore</p>
+                ";
+
+                foreach ($emails as $email) {
+                    try {
+                        sendMail($email, $subject, $body);
+                    } catch (Throwable $mailError) {
+                        error_log('Game status email error: ' . $mailError->getMessage());
+                    }
+                }
+            } else {
+                error_log('send_email.php not found');
+            }
+        } catch (Throwable $e) {
+            error_log('Game status notification error: ' . $e->getMessage());
+        }
+    }
+
+    header('Location: /expert/admin/games?id=' . $editId . '&saved=1');
+    exit();
 }
+
 
 // ---------------------------------------------------------------------
 // Список слева: поиск + фильтры.
@@ -116,10 +223,6 @@ $sort    = $sortMap[$_GET['sort'] ?? 'updated'] ?? $sortMap['updated'];
 
 $where  = ['1=1'];
 $params = [];
-if ($q !== '') {
-    $where[] = '(g.name LIKE :q OR g.studio_name LIKE :q)';
-    $params['q'] = '%' . $q . '%';
-}
 if ($fStatus !== '' && in_array($fStatus, STATUSES, true)) {
     $where[] = 'g.status = :status';
     $params['status'] = $fStatus;

@@ -1006,13 +1006,13 @@ $election = $conn->query("
                         Смотреть одобренные игры
                     </a>
                 <?php endif; ?>
-                <a href="/devs/" class="btn btn-ghost">Для разработчиков →</a>
+                <a href="https://dev.dustore.ru/" class="btn btn-ghost">Для разработчиков →</a>
             </div>
         </div>
     </section>
 
     <footer>
-        <p>© <?= date('Y') ?> Dustore · <a href="/about">О платформе</a> · <a href="/devs/">Разработчикам</a></p>
+        <p>© <?= date('Y') ?> Dustore · <a href="/about">О платформе</a> · <a href="https://dev.dustore.ru/">Разработчикам</a></p>
     </footer>
 
     <script>

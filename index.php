@@ -919,7 +919,7 @@ body.moonlight-theme .promo-tile:hover .promo-tile__cta {
                         <div class="slide-content">
                             <h2>shaurMA - консоль для разработчиков</h2>
                             <p>Новые инструменты для управления играми и аналитики будут доступны всем разработчикам.</p>
-                            <a href="/devs" class="btn">Начать разработку</a>
+                            <a href="https://dev.dustore.ru/" class="btn">Начать разработку</a>
                         </div>
                     </div>
                 </div> -->
@@ -2370,7 +2370,7 @@ body.moonlight-theme .promo-tile:hover .promo-tile__cta {
                     <span class="quick-menu-title">Быстрый доступ</span>
 
                     <?php if ($hasStudio): ?>
-                        <a href="/devs/" class="quick-menu-item">
+                        <a href="https://dev.dustore.ru/" class="quick-menu-item">
                             <svg class="quick-menu-icon" viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M3 4h18v16H3V4zm2 2v12h14V6H5z" />
                                 <path d="M7 9l3 3-3 3V9zm5 5h5v2h-5v-2z" />

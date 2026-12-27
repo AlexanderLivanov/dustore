@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require_once(__DIR__ . '/../config.php');
 require_once(__DIR__ . '/user.php');
 require_once(__DIR__ . '/jwt.php');
+require_once __DIR__ . '/../auth_jwt.php';
 
 $db  = new Database();
 $pdo = $db->connect();
@@ -41,6 +42,7 @@ function loadSessionUser(array $user): void
     $_SESSION['telegram_id'] = $user['telegram_id'];
     $_SESSION['auth_token']  = $token;
     $_SESSION['USERDATA']    = $user;
+    dustore_set_auth_cookie($user);
 
     setcookie('auth_token', $token, time() + 86400 * 30, '/', '', true, true);
 }
@@ -82,8 +84,103 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['action'])) {
     return;
 }
 
+function migrateLegacyAccountToDustoreId(PDO $pdo, array $user): bool
+{
+    if (!empty($user['dustore_id_sub'])) {
+        return true;
+    }
+
+    $config = require __DIR__ . '/../config/dustore_id.php';
+
+    $displayName = trim(
+        ($user['first_name'] ?? '') . ' ' . ($user['last_name'] ?? '')
+    );
+
+    $curl = curl_init($config['issuer'] . '/internal/migrate-legacy-account');
+
+    $postData = [
+        'client_id' => $config['client_id'],
+        'client_secret' => $config['client_secret'],
+        'email' => mb_strtolower(trim($user['email']), 'UTF-8'),
+        'password_hash' => $user['password'],
+        'display_name' => $displayName
+    ];
+
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query($postData),
+        CURLOPT_HTTPHEADER => [
+            'Accept: application/json',
+            'Content-Type: application/x-www-form-urlencoded'
+        ],
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_CONNECTTIMEOUT => 5
+    ]);
+
+    $response = curl_exec($curl);
+    $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $error = curl_error($curl);
+
+    curl_close($curl);
+
+    if ($response === false || $status !== 201) {
+        error_log(
+            'DUSTORE legacy migration failed for user ' .
+            (int) $user['id'] .
+            ': HTTP ' . $status . ' ' . $error
+        );
+
+        return false;
+    }
+
+    $data = json_decode($response, true);
+
+    if (
+        !is_array($data) ||
+        empty($data['success']) ||
+        empty($data['sub']) ||
+        !is_string($data['sub'])
+    ) {
+        error_log('DUSTORE legacy migration returned invalid response.');
+        return false;
+    }
+
+    try {
+        $statement = $pdo->prepare(
+            'UPDATE users
+             SET dustore_id_sub = ?
+             WHERE id = ?
+               AND dustore_id_sub IS NULL'
+        );
+
+        $statement->execute([
+            $data['sub'],
+            $user['id']
+        ]);
+
+        if ($statement->rowCount() === 0) {
+            $check = $pdo->prepare(
+                'SELECT dustore_id_sub FROM users WHERE id = ? LIMIT 1'
+            );
+
+            $check->execute([$user['id']]);
+
+            return $check->fetchColumn() === $data['sub'];
+        }
+
+        return true;
+    } catch (Throwable $e) {
+        error_log(
+            'DUSTORE legacy account linking failed: ' . $e->getMessage()
+        );
+
+        return false;
+    }
+}
+
 // ── LOGIN ─────────────────────────────────────────────────────────────────────
-if ($_POST['action'] === 'login') {
+if (($_POST['action'] ?? '') === 'login') {
 
     if (!checkRateLimit('login', 10, 300)) {
         http_response_code(429);
@@ -91,30 +188,52 @@ if ($_POST['action'] === 'login') {
         return;
     }
 
-    $email = trim($_POST['email'] ?? '');
-    $pass  = $_POST['password'] ?? '';
+    $email = mb_strtolower(trim($_POST['email'] ?? ''), 'UTF-8');
+    $pass = $_POST['password'] ?? '';
 
-    if (empty($email) || empty($pass)) {
+    if ($email === '' || $pass === '') {
         $login_error = '❌ Заполните все поля.';
         return;
     }
 
-    $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ?');
+    $stmt = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
     $stmt->execute([$email]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($user && !empty($user['password']) && password_verify($pass, $user['password'])) {
+    if (
+        $user &&
+        !empty($user['password']) &&
+        password_verify($pass, $user['password'])
+    ) {
         if (!$user['email_verified']) {
             $_SESSION['unverified_email'] = $email;
             $login_error = 'unverified';
         } else {
             unset($_SESSION['unverified_email']);
+
+            if (empty($user['dustore_id_sub'])) {
+                migrateLegacyAccountToDustoreId($pdo, $user);
+
+                $stmt = $pdo->prepare(
+                    'SELECT * FROM users WHERE id = ? LIMIT 1'
+                );
+
+                $stmt->execute([$user['id']]);
+                $user = $stmt->fetch(PDO::FETCH_ASSOC);
+            }
+
             loadSessionUser($user);
+
             $redirectUrl = $_POST['backUrl'] ?? '/';
-            if (!str_starts_with($redirectUrl, '/') || str_starts_with($redirectUrl, '//')) {
+
+            if (
+                !str_starts_with($redirectUrl, '/') ||
+                str_starts_with($redirectUrl, '//')
+            ) {
                 $redirectUrl = '/';
             }
-            header("Location: $redirectUrl");
+
+            header('Location: ' . $redirectUrl);
             exit;
         }
     } else {

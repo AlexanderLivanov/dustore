@@ -1018,10 +1018,10 @@ $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
                                     <div class="fx-card__h"><?= fx_icon('wrench', 'ic--sm') ?> Разработчик</div>
                                     <?php if ($curr_user->getUO($userID)): ?>
                                         <p class="fx-note" style="padding:0 0 8px">Студия <b style="color:#fff"><?= $h($curr_user->getUO($userID)[0]['name']) ?></b></p>
-                                        <a class="fx-btn fx-btn--ghost" href="/devs/select">Вход в консоль для разработчиков</a>
+                                        <a class="fx-btn fx-btn--ghost" href="https://dev.dustore.ru/">Вход в консоль для разработчиков</a>
                                     <?php else: ?>
                                         <p class="fx-note" style="padding:0 0 8px">У вас ещё нет аккаунта разработчика</p>
-                                        <a class="fx-btn" href="/devs/regorg">Зарегистрировать бесплатно</a>
+                                        <a class="fx-btn" href="https://dev.dustore.ru/studio/new">Зарегистрировать бесплатно</a>
                                     <?php endif; ?>
                                 </section>
 

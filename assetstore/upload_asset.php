@@ -18,7 +18,7 @@ $stmt->execute([$_SESSION['USERDATA']['id']]);
 $studio = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$studio) {
-    header('Location: /devs/create-studio');
+    header('Location: https://dev.dustore.ru/studio/new');
     exit;
 }
 
@@ -857,7 +857,7 @@ body.moonlight-theme {
                     <div class="success-btns">
                         <a href="/assetstore/asset.php?id=<?= $success ?>" class="s-btn primary">👁 Предпросмотр</a>
                         <a href="/assetstore/upload_asset.php" class="s-btn outline">+ Ещё ассет</a>
-                        <a href="/devs" class="s-btn outline">В консоль</a>
+                        <a href="https://dev.dustore.ru/" class="s-btn outline">В консоль</a>
                     </div>
                     <div class="draft-info">
                         ⏳ Статус: <strong>Черновик (draft)</strong> — ассет скрыт от пользователей до одобрения.

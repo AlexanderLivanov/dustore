@@ -207,6 +207,52 @@ $hasDesktop  = (bool)array_intersect($platformsNorm, ['windows', 'macos', 'linux
 $showDesktop = $hasDesktop || (!$hasAndroid && !$hasIos && !$hasWeb);
 $onlyAndroid = $hasAndroid && !$hasDesktop && !$hasWeb;   // Android(+iOS) без десктопа и веба
 
+/* ── Все сборки из game_builds → плитка платформ ── */
+$buildsByPlatform = [];
+try {
+    $bq = $pdo->prepare("SELECT platform, build_url, build_size FROM game_builds WHERE game_id = ?");
+    $bq->execute([$game_id]);
+    foreach ($bq->fetchAll(PDO::FETCH_ASSOC) as $b) {
+        $buildsByPlatform[strtolower($b['platform'])] = $b;
+    }
+} catch (\Throwable $e) {}
+
+$distMode = deplex_dist_mode($pdo, (int)$game['id'], $game);
+
+$platformMeta = [
+    'windows' => ['label' => 'Windows',    'icon' => '🪟'],
+    'macos'   => ['label' => 'macOS',      'icon' => '🍎'],
+    'linux'   => ['label' => 'Linux',      'icon' => '🐧'],
+    'android' => ['label' => 'Android',    'icon' => '📱'],
+    'ios'     => ['label' => 'iOS',        'icon' => '📱'],
+    'web'     => ['label' => 'Веб-версия', 'icon' => '🌐'],
+];
+
+$availablePlatforms = [];
+foreach ($platformMeta as $key => $meta) {
+    $build  = $buildsByPlatform[$key] ?? null;
+    $hasTag = in_array($key, $platformsNorm, true);
+    $include = false;
+    if ($build)                                                     $include = true; // есть реальная сборка
+    elseif ($key === 'web'   && $hasTag)                           $include = true; // webplayer
+    elseif ($key === 'ios'   && $hasTag)                           $include = true; // AltStore-ветка
+    elseif ($distMode !== 'deplex' && $hasTag && !empty($game['game_zip_url'])) $include = true; // общий zip
+    if ($include) $availablePlatforms[$key] = $build;
+}
+
+$iosApp = null;
+if (isset($availablePlatforms['ios'])) {
+    try {
+        require_once __DIR__ . '/swad/controllers/ios_source.php';
+        ios_ensure_tables($pdo);
+        $iq = $pdo->prepare("SELECT bundle_id, version, build, size FROM ios_app_versions WHERE game_id = ?");
+        $iq->execute([(int)$game['id']]);
+        $iv_ = $iq->fetchAll(PDO::FETCH_ASSOC);
+        usort($iv_, fn($a, $b) => ios_is_newer($a['version'], $a['build'], $b['version'], $b['build']) ? -1 : 1);
+        $iosApp = $iv_[0] ?? null;
+    } catch (\Throwable $e) { error_log('game.php ios: ' . $e->getMessage()); }
+}
+
 /* Review access: logged in AND (owns game OR web-only) */
 $userCanReview = !empty($_SESSION['USERDATA']['id']) && ($isWeb || $userHasGame);
 
@@ -564,6 +610,62 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
         .offer-content h2{font-size:1.2rem;margin:0 0 20px;color:#fff;}
         .offer-content h3{font-size:.9rem;color:var(--primary);margin:18px 0 6px;}
         .offer-content p{font-size:.85rem;color:var(--muted);line-height:1.6;margin-bottom:4px;}
+        /* ── PLATFORM TILES ── */
+.gp-platforms-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    margin:4px 0 10px;
+}
+@media(max-width:420px){.gp-platforms-grid{grid-template-columns:1fr;}}
+
+.gp-platform-btn{
+    display:flex;align-items:center;gap:10px;
+    padding:11px 12px;border-radius:12px;
+    background:rgba(255,255,255,.04);
+    border:1px solid var(--border);
+    color:#fff;text-decoration:none;cursor:pointer;
+    font-family:inherit;
+    transition:background .15s,border-color .15s,transform .15s;
+    min-width:0;
+}
+.gp-platform-btn:hover{background:rgba(255,255,255,.08);border-color:rgba(var(--brand-rgb,195,33,120),.45);}
+.gp-platform-btn:active{transform:scale(.97);}
+
+.gp-platform-btn--primary{
+    background:linear-gradient(135deg,
+        rgb(var(--brand-rgb,195,33,120)),
+        rgb(var(--brand-deep-rgb,116,21,93)));
+    border-color:transparent;
+    box-shadow:0 4px 18px rgba(var(--brand-rgb,195,33,120),.28);
+}
+.gp-platform-btn--primary:hover{
+    background:linear-gradient(135deg,
+        rgb(var(--brand-rgb,195,33,120)),
+        rgb(var(--brand-deep-rgb,116,21,93)));
+    box-shadow:0 6px 24px rgba(var(--brand-rgb,195,33,120),.45);
+}
+.gp-platform-btn--disabled{
+    opacity:.45;cursor:not-allowed;pointer-events:none;
+}
+
+.gp-platform-btn-icon{
+    font-size:1.45rem;line-height:1;flex-shrink:0;
+    width:32px;text-align:center;
+}
+.gp-platform-btn-text{
+    display:flex;flex-direction:column;gap:2px;
+    min-width:0;text-align:left;
+}
+.gp-platform-btn-name{
+    font-size:.85rem;font-weight:700;line-height:1.15;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.gp-platform-btn-size{
+    font-size:.7rem;color:rgba(255,255,255,.55);line-height:1.2;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.gp-platform-btn--primary .gp-platform-btn-size{color:rgba(255,255,255,.75);}
     </style>
 </head>
 <body<?= $isEmbed ? ' class="gp-embed"' : '' ?>>
@@ -653,172 +755,103 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
                                 <p class="gp-subscription-note">✔ Включена в подписку</p>
                             <?php endif; ?>
                         <?php else: ?>
-                            <div class="gp-buy-head">
-                                <?php if ($isOwned): ?>
-                                    <div class="gp-owned-badge" style="margin-bottom:0;">✔ В библиотеке<?= $purchasedDate ? ' c ' . htmlspecialchars($purchasedDate) : '' ?></div>
-                                <?php else: ?>
-                                    <div class="gp-price-tag gp-price-free" style="margin-bottom:0;">Бесплатно</div>
-                                <?php endif; ?>
-                                <?php if ($showLikeBtn): ?><?php include(__DIR__ . '/swad/static/elements/gp_like_button.php'); ?><?php endif; ?>
-                            </div>
+    <div class="gp-buy-head">
+        <?php if ($isOwned): ?>
+            <div class="gp-owned-badge" style="margin-bottom:0;">✔ В библиотеке<?= $purchasedDate ? ' c ' . htmlspecialchars($purchasedDate) : '' ?></div>
+        <?php else: ?>
+            <div class="gp-price-tag gp-price-free" style="margin-bottom:0;">Бесплатно</div>
+        <?php endif; ?>
+        <?php if ($showLikeBtn): ?><?php include(__DIR__ . '/swad/static/elements/gp_like_button.php'); ?><?php endif; ?>
+    </div>
 
-                            <?php
-                            /* OS для загрузчика. Android-UA тоже содержит "Linux",
-                               поэтому исключаем его явно. Раньше os был захардкожен
-                               в windows, и на macOS приезжал виндовый установщик. */
-                            $ua    = $_SERVER['HTTP_USER_AGENT'] ?? '';
-                            $dpxOs = 'windows';
-                            if (stripos($ua, 'Macintosh') !== false || stripos($ua, 'Mac OS X') !== false) {
-                                $dpxOs = 'macos';
-                            } elseif (stripos($ua, 'Linux') !== false && stripos($ua, 'Android') === false) {
-                                $dpxOs = 'linux';
-                            }
-                            /* Посетитель на Windows, а игра только под macOS/Linux → предлагаем
-                               первую заявленную ОС, а не «Скачать для Windows». */
-                            if ($hasDesktop && !in_array($dpxOs, $platformsNorm, true)) {
-                                foreach (['windows', 'macos', 'linux'] as $o_) {
-                                    if (in_array($o_, $platformsNorm, true)) { $dpxOs = $o_; break; }
-                                }
-                            }
-                            $distMode = deplex_dist_mode($pdo, (int)$game['id'], $game);
-                            $iosApp = null;
-                            if ($hasIos) {
-                                try {
-                                    require_once __DIR__ . '/swad/controllers/ios_source.php';
-                                    ios_ensure_tables($pdo);
-                                    $iq = $pdo->prepare("SELECT bundle_id, version, build, size FROM ios_app_versions WHERE game_id = ?");
-                                    $iq->execute([(int)$game['id']]);
-                                    $iv_ = $iq->fetchAll(PDO::FETCH_ASSOC);
-                                    usort($iv_, fn($a, $b) => ios_is_newer($a['version'], $a['build'], $b['version'], $b['build']) ? -1 : 1);
-                                    $iosApp = $iv_[0] ?? null;
-                                } catch (\Throwable $e) { error_log('game.php ios: ' . $e->getMessage()); }
-                            }
-                            $osLabels = ['windows' => 'Windows', 'macos' => 'macOS', 'linux' => 'Linux'];
-                            $osIcons  = ['windows' => '🪟', 'macos' => '🍎', 'linux' => '🐧'];
-                            /* Другие заявленные десктоп-теги игры, кроме той ОС, что
-                               уже определена основной кнопкой — под них выводим мелкие
-                               "также доступна" чипы (только у deplex: там os= реально
-                               переключает установщик под конкретную ОС; у обычного zip
-                               файл один на всех, отдельных сборок под каждую ОС нет). */
-                            $otherDesktopOs = array_filter(
-                                ['windows', 'macos', 'linux'],
-                                fn($os) => $os !== $dpxOs && in_array($os, $platformsNorm, true)
-                            );
-                            ?>
-                            <?php /* Проверка антивируса поднята ВЫШЕ deplex-ветки.
-                                     Раньше deplex перехватывал первым, и ветка
-                                     vt_status === 'flagged' была недостижима: игра,
-                                     помеченная антивирусом, спокойно отдавала кнопку. */ ?>
-                            <?php if (($game['vt_status'] ?? '') === 'flagged'): ?>
-                                <div class="gp-no-file" style="color:#ff5f57;">⚠ Скачивание заблокировано антивирусом</div>
-                            <?php elseif ($showDesktop && $distMode === 'deplex'): ?>
-                                <?php /* Ведём через свой контроллер, а не напрямую на
-                                         api.dustore.ru. Прямая ссылка минует сайт, поэтому
-                                         строка в `library` не создавалась — а именно её
-                                         проверяет $userCanReview. Отсюда и жалоба
-                                         «нельзя оставить отзыв к играм через установщик»:
-                                         у бесплатной deplex-игры отзыв не мог оставить
-                                         вообще никто. */ ?>
-                                <a class="gp-btn gp-btn-primary" href="#"
-                                    onclick="dpxDownload('/swad/controllers/download_deplex.php?game_id=<?= (int)$game_id ?>&amp;os=<?= $dpxOs ?>');return false;">⬇ Скачать для <?= $osLabels[$dpxOs] ?></a>
-                                <?php if ($otherDesktopOs || ($hasAndroid && !empty($game['game_zip_url']))): ?>
-                                <div class="gp-plat-row">
-                                    <?php foreach ($otherDesktopOs as $os): ?>
-                                        <a class="gp-plat-chip" href="#"
-                                           onclick="dpxDownload('/swad/controllers/download_deplex.php?game_id=<?= (int)$game_id ?>&amp;os=<?= $os ?>');return false;">
-                                            <span class="gp-plat-chip-icon"><?= $osIcons[$os] ?></span>также на <?= $osLabels[$os] ?>
-                                        </a>
-                                    <?php endforeach; ?>
-                                </div>
-                                <?php endif; ?>
-                                <?php /* Android у deplex-игры раньше вообще не показывался —
-                                         эта ветка обрывалась установщиком, не долистывая до
-                                         проверки $hasAndroid. APK при этом качается отдельным,
-                                         не зависящим от deplex контроллером (download_apk.php
-                                         смотрит только на games.game_zip_url), так что если он
-                                         реально загружен — честно показываем и его. */ ?>
-                                <?php if ($hasAndroid && !empty($game['game_zip_url'])): ?>
-                                    <?php include(__DIR__ . '/swad/static/elements/gp_android_secondary.php'); ?>
-                                <?php endif; ?>
-                            <?php elseif (!empty($game['game_zip_url']) && ($showDesktop || $hasWeb || $hasAndroid)): ?>
-                                <?php if ($hasWeb): ?>
-                                    <button class="gp-btn gp-btn-primary" onclick="location.href='/webplayer?id=<?= $game_id ?>'">▶ Играть в браузере</button>
-                                    <?php if ($hasAndroid): ?>
-                                        <?php include(__DIR__ . '/swad/static/elements/gp_android_secondary.php'); ?>
-                                    <?php endif; ?>
-                                <?php elseif ($onlyAndroid): ?>
-                                    <div class="gp-apk-btn-wrap" id="apkBtnWrap">
-                                        <a class="gp-btn gp-btn-android" id="apkMainBtn"
-                                           href="/swad/controllers/download_apk.php?game_id=<?= $game_id ?>"
-                                           onclick="handleApkClick(event)">
-                                            <span>📲</span><span>Получить для Android</span>
-                                        </a>
-                                        <div class="gp-qr-popup">
-                                            <div class="gp-qr-title">Сканируй — и скачаешь прямо на телефон</div>
-                                            <div id="apkQrCode"></div>
-                                            <div class="gp-qr-hint">Открой камеру и наведи на код</div>
-                                        </div>
-                                    </div>
-                                    <div class="gp-apk-progress" id="apkProgress">
-                                        <div class="gp-apk-track"><div class="gp-apk-fill" id="apkFill"></div></div>
-                                        <div class="gp-apk-label" id="apkLabel">Подготовка…</div>
-                                    </div>
-                                    <div class="gp-android-steps" style="margin-top:4px">
-                                        <div class="gp-android-step"><span class="step-n">1</span><span>Скачай APK на устройство</span></div>
-                                        <div class="gp-android-step"><span class="step-n">2</span><span>Проверьте разработчика перед установкой</span></div>
-                                    </div>
-                                <?php elseif ($hasAndroid): ?>
-                                    <button class="gp-btn gp-btn-primary" onclick="location.href='/swad/controllers/download_game.php?game_id=<?= $game_id ?>';if(typeof gpShowReviewNudge==='function')gpShowReviewNudge();">⬇ Скачать для <?= $osLabels[$dpxOs] ?></button>
-                                    <?php include(__DIR__ . '/swad/static/elements/gp_android_secondary.php'); ?>
-                                <?php else: ?>
-                                    <button class="gp-btn gp-btn-primary"
-    onclick="dpxDownload('/swad/controllers/download_game.php?game_id=<?= $game_id ?>')">⬇ Скачать для <?= $osLabels[$dpxOs] ?></button>
-                                    <!-- <a href="hidl://install?game_id=123&game_name=TestGame&game_url=https://example.com/game.zip&exe=game.exe">Install</a> -->
-                                    <!-- <?php
-                                    $hidl_url = "hidl://install?game_id=" . urlencode($game_id)
-                                            . "&game_name=" . urlencode($game['name'])
-                                            . "&game_url=" . urlencode($game['game_zip_url'])
-                                            . "&exe=" . urlencode($game['game_exec']);
-                                    echo '<button onclick="location.href=\'' . $hidl_url . '\'">Установить через HidL</button>';
-                                    ?> -->
-                                <?php endif; ?>
-                            <?php elseif (!$hasIos): ?>
-                                <p class="gp-no-file">Файл игры пока не загружен</p>
-                            <?php endif; ?>
+    <?php if (($game['vt_status'] ?? '') === 'flagged'): ?>
+        <div class="gp-no-file" style="color:#ff5f57;">⚠ Скачивание заблокировано антивирусом</div>
 
-                            <?php if ($hasIos && ($game['vt_status'] ?? '') !== 'flagged'): ?>
-                                <?php /* iOS: ставится через AltStore (sideloading), сам .ipa напрямую не отдаём. */ ?>
-                                <?php if ($iosApp): ?>
-                                    <a class="gp-btn gp-btn-primary" href="altstore://source?url=<?= urlencode('https://dustore.ru/source.json') ?>">📲 Установить через AltStore</a>
-                                    <div class="gp-meta-row">
-                                        iOS · v<?= htmlspecialchars($iosApp['version']) ?> (<?= htmlspecialchars($iosApp['build']) ?>) · <?= formatFileSize((int)$iosApp['size']) ?><br>
-                                        Нужен <a href="https://altstore.io" target="_blank" rel="noopener">AltStore</a>. Не открылось — добавьте источник вручную:
-                                        <code style="user-select:all;">https://dustore.ru/source.json</code>
-                                    </div>
-                                <?php elseif (!$hasDesktop && !$hasAndroid && !$hasWeb): ?>
-                                    <p class="gp-no-file">iOS-билд пока не загружен</p>
-                                <?php endif; ?>
-                            <?php endif; ?>
+    <?php elseif (!empty($availablePlatforms)): ?>
+        <div class="gp-platforms-grid">
+            <?php foreach ($availablePlatforms as $platform => $build):
+                $meta  = $platformMeta[$platform];
+                $size  = $build ? (int)($build['build_size'] ?? 0) : 0;
+                $sizeT = $size > 0 ? formatFileSize($size) : '';
+            ?>
+                <?php if ($platform === 'web'): ?>
+                    <a class="gp-platform-btn gp-platform-btn--primary" href="/webplayer?id=<?= (int)$game_id ?>">
+                        <span class="gp-platform-btn-icon"><?= $meta['icon'] ?></span>
+                        <span class="gp-platform-btn-text">
+                            <span class="gp-platform-btn-name"><?= htmlspecialchars($meta['label']) ?></span>
+                            <span class="gp-platform-btn-size">Играть в браузере</span>
+                        </span>
+                    </a>
 
-                            <?php if (!$isPaid || $isOwned): ?>
-                                <div class="gp-review-nudge" id="gpReviewNudge" hidden>
-                                    <span class="gp-review-nudge-q">Как вам игра?</span>
-                                    <div class="rev-stars" id="nudgeStars"></div>
-                                    <a href="#review-form-wrap" class="gp-review-nudge-link">Написать отзыв →</a>
-                                </div>
-                            <?php endif; ?>
+                <?php elseif ($platform === 'android'): ?>
+                    <a class="gp-platform-btn gp-platform-btn--primary"
+                       href="/swad/controllers/download_apk.php?game_id=<?= (int)$game_id ?>"
+                       onclick="event.preventDefault();gpTriggerDownload(this.href);return false;">
+                        <span class="gp-platform-btn-icon"><?= $meta['icon'] ?></span>
+                        <span class="gp-platform-btn-text">
+                            <span class="gp-platform-btn-name"><?= htmlspecialchars($meta['label']) ?></span>
+                            <span class="gp-platform-btn-size"><?= $sizeT ?: 'APK' ?></span>
+                        </span>
+                    </a>
 
-                            <?php if (!empty($game['game_zip_size'])): ?>
-                                <div class="gp-meta-row">
-                                    <?php if ($hasWeb): ?>
-                                        Веб-игра — скачивание не требуется
-                                    <?php else: ?>
-                                        Размер: <?= formatFileSize((int)$game['game_zip_size']) ?><br>
-                                        <?= $isPaid ? 'Купили' : 'Скачали' ?>: <?= $downloaded ?> раз(а)
-                                    <?php endif; ?>
-                                </div>
-                            <?php endif; ?>
-                        <?php endif; ?>
+                <?php elseif ($platform === 'ios'): ?>
+                    <?php if ($iosApp): ?>
+                        <a class="gp-platform-btn"
+                           href="altstore://source?url=<?= urlencode('https://dustore.ru/source.json') ?>">
+                            <span class="gp-platform-btn-icon"><?= $meta['icon'] ?></span>
+                            <span class="gp-platform-btn-text">
+                                <span class="gp-platform-btn-name"><?= htmlspecialchars($meta['label']) ?></span>
+                                <span class="gp-platform-btn-size">v<?= htmlspecialchars($iosApp['version']) ?> · AltStore</span>
+                            </span>
+                        </a>
+                    <?php else: ?>
+                        <div class="gp-platform-btn gp-platform-btn--disabled">
+                            <span class="gp-platform-btn-icon"><?= $meta['icon'] ?></span>
+                            <span class="gp-platform-btn-text">
+                                <span class="gp-platform-btn-name"><?= htmlspecialchars($meta['label']) ?></span>
+                                <span class="gp-platform-btn-size">билд не загружен</span>
+                            </span>
+                        </div>
+                    <?php endif; ?>
+
+                <?php else: /* desktop: windows/macos/linux */ ?>
+                    <a class="gp-platform-btn gp-platform-btn--primary" href="#"
+                       onclick="gpDownloadFor('<?= htmlspecialchars($platform, ENT_QUOTES) ?>');return false;">
+                        <span class="gp-platform-btn-icon"><?= $meta['icon'] ?></span>
+                        <span class="gp-platform-btn-text">
+                            <span class="gp-platform-btn-name"><?= htmlspecialchars($meta['label']) ?></span>
+                            <span class="gp-platform-btn-size"><?= $sizeT ?: 'Скачать' ?></span>
+                        </span>
+                    </a>
+                <?php endif; ?>
+            <?php endforeach; ?>
+        </div>
+
+        <?php if ($hasIos && $iosApp): ?>
+            <div class="gp-meta-row" style="margin-top:8px;">
+                iOS ставится через <a href="https://altstore.io" target="_blank" rel="noopener" style="color:#e88fc0;">AltStore</a>.
+                Не открылось — источник вручную: <code style="user-select:all;">https://dustore.ru/source.json</code>
+            </div>
+        <?php endif; ?>
+
+        <?php if (!$isPaid || $isOwned): ?>
+            <div class="gp-review-nudge" id="gpReviewNudge" hidden>
+                <span class="gp-review-nudge-q">Как вам игра?</span>
+                <div class="rev-stars" id="nudgeStars"></div>
+                <a href="#review-form-wrap" class="gp-review-nudge-link">Написать отзыв →</a>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($downloaded > 0 && ($hasDesktop || $hasAndroid || $hasIos)): ?>
+            <div class="gp-meta-row" style="margin-top:10px;">
+                <?= $isPaid ? 'Купили' : 'Скачали' ?>: <?= $downloaded ?> раз(а)
+            </div>
+        <?php endif; ?>
+
+    <?php elseif (!$hasIos): ?>
+        <p class="gp-no-file">Файл игры пока не загружен</p>
+    <?php endif; ?>
+<?php endif; ?>
                     <?php include($_SERVER['DOCUMENT_ROOT'] . '/swad/controllers/deplex_scan_widget.php'); ?>
                     <?php include($_SERVER['DOCUMENT_ROOT'] . '/swad/controllers/deplex_download_gate.php'); ?>
                     </div>
@@ -1466,6 +1499,33 @@ $fxShort   = trim((string)($game['short_description'] ?? '')) ?: trim((string)$g
             fill.style.width=pct+'%';
         },200);
     };
+    /* ── Скачивание через скрытый iframe: страница не навигируется,
+   вкладка не «зависает» на лоадере, пока сервер стримит 100+ МБ. ── */
+window.gpTriggerDownload = function (url) {
+    if (!url) return;
+    var old = document.getElementById('gpDlFrame');
+    if (old) { try { old.remove(); } catch (e) {} }
+
+    var f = document.createElement('iframe');
+    f.id = 'gpDlFrame';
+    f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:none;';
+    f.src = url;
+    document.body.appendChild(f);
+    setTimeout(function () { try { f.remove(); } catch (e) {} }, 120000);
+
+    if (typeof window.gpShowReviewNudge === 'function') window.gpShowReviewNudge();
+};
+
+window.gpDownloadFor = function (platform) {
+    <?php if ($distMode === 'deplex'): ?>
+    var url = '/swad/controllers/download_deplex.php?game_id=<?= (int)$game_id ?>&os=' + encodeURIComponent(platform);
+    <?php else: ?>
+    var url = '/swad/controllers/download_game.php?game_id=<?= (int)$game_id ?>';
+    <?php endif; ?>
+    window.gpTriggerDownload(url);
+    return false;
+};
     </script>
 </body>
 </html>

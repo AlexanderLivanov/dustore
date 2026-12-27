@@ -64,7 +64,7 @@ $footExtra = '<script>window.VAPID_PUBLIC = ' . json_encode(vapid_public_key()) 
 <div class="menu-t">Разработчик</div>
 <div class="menu">
   <a class="menu-i" href="<?= h($studio['tiker'] ? '/m/dev/' . rawurlencode($studio['tiker']) : '/m/developer/' . (int)$studio['id']) ?>"><i class="ti ti-building-store"></i><span><?= h($studio['name']) ?></span><i class="ti ti-chevron-right"></i></a>
-  <a class="menu-i" href="/devs/" data-desktop><i class="ti ti-code"></i><span>Консоль разработчика</span><i class="ti ti-external-link"></i></a>
+  <a class="menu-i" href="https://dev.dustore.ru/" data-desktop><i class="ti ti-code"></i><span>Консоль разработчика</span><i class="ti ti-external-link"></i></a>
 </div>
 <?php endif; ?>
 

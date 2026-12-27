@@ -7,6 +7,7 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 
 require_once(__DIR__ . '/../swad/config.php');
 require_once(__DIR__ . '/../swad/controllers/user.php');
+require_once __DIR__ . '/../swad/auth_jwt.php';
 
 $curr_user = new User();
 $db        = new Database();
@@ -43,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['studio_id'])) {
 
     if ($check->fetchColumn()) {
         $_SESSION['studio_id'] = $selected_id;
+        dustore_set_auth_cookie($_SESSION['USERDATA']);
         unset($_SESSION['STUDIODATA']);
         header('Location: /devs/');
     } else {

@@ -69,8 +69,64 @@ function ed_req_fields(string $pl): array
 $project_id = (int)($_GET['id'] ?? 0);
 if (!$project_id) { header('Location: /devs/projects'); exit(); }
 
-$db        = new Database();
-$conn      = $db->connect();
+$db   = new Database();
+$conn = $db->connect();
+
+if (in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true)) {
+    $redirectGameId = (int)($_GET['id'] ?? 0);
+    $redirectTelegramId = (string)($_SESSION['USERDATA']['telegram_id'] ?? '');
+
+    if ($redirectGameId > 0 && $redirectTelegramId !== '') {
+        $redirectStmt = $conn->prepare("
+            SELECT g.developer, s.tiker
+            FROM games g
+            INNER JOIN studios s ON s.id = g.developer
+            WHERE g.id = ?
+            LIMIT 1
+        ");
+        $redirectStmt->execute([$redirectGameId]);
+        $redirectGame = $redirectStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($redirectGame) {
+            $accessStmt = $conn->prepare("
+                SELECT 1
+                FROM studios s
+                LEFT JOIN users u ON u.id = s.owner_id
+                WHERE s.id = ?
+                AND (
+                    u.telegram_id = ?
+                    OR EXISTS (
+                        SELECT 1
+                        FROM staff st
+                        WHERE st.telegram_id = ?
+                            AND st.org_id = s.id
+                    )
+                )
+                LIMIT 1
+            ");
+
+            $accessStmt->execute([
+                (int)$redirectGame['developer'],
+                $redirectTelegramId,
+                $redirectTelegramId
+            ]);
+
+            if ($accessStmt->fetchColumn()) {
+                $ticker = strtolower((string)$redirectGame['tiker']);
+
+                header(
+                    'Location: https://dev.dustore.ru/studio/' .
+                    rawurlencode($ticker) .
+                    '/games/' . $redirectGameId . '/edit',
+                    true,
+                    302
+                );
+                exit();
+            }
+        }
+    }
+}
+
 $studio_id = (int)($_SESSION['studio_id'] ?? 0);
 
 $stmt = $conn->prepare("SELECT * FROM games WHERE id = ? AND developer = ?");

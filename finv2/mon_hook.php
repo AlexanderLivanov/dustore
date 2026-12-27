@@ -29,8 +29,19 @@ if (!$row) $ok();   // не наш платёж — подтверждаем, ч
 
 if ($agg === 'tbank') {
     try {
-        [, $creds] = mon_creds(mon_profile($db, $studio), $row['mode']);
-        if (!hash_equals(mon_tb_token($body, $creds['password']), (string)($body['Token'] ?? ''))) { http_response_code(403); exit(); }
+        if ($row['mode'] === 'platform') {
+            $creds = mon_platform_creds();
+        } else {
+            [, $creds] = mon_creds(mon_profile($db, $studio), $row['mode']);
+        }
+
+        if (!hash_equals(
+            mon_tb_token($body, $creds['password']),
+            (string)($body['Token'] ?? '')
+        )) {
+            http_response_code(403);
+            exit();
+        }
     } catch (Throwable $e) {
         error_log('mon_hook tbank: ' . $e->getMessage());
         http_response_code(500);
