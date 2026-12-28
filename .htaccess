@@ -53,3 +53,6 @@ php_value enable_post_data_reading 1
 RewriteRule ^p/([A-Za-z0-9]{7})/?$ /media/post.php?c=$1 [L,QSA]
 
 RewriteRule ^jams/api/?$ /jams/api.php [QSA,L]
+RewriteRule (^|/)(devs_backup|swad/private|mini-server)(/|$) - [F,NC]
+RewriteRule (^|/)(.*\.(bak|log|db|db-wal|db-shm|sqlite|sqlite3|pem|key))$ - [F,NC]
+RewriteRule (^|/)(config|secrets|database)\.php$ - [F,NC]

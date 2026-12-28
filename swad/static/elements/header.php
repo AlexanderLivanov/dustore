@@ -222,6 +222,75 @@ $stmt->execute([
                 transform: translateY(0) scale(1);
             }
         }
+
+        /* ── Баннер над хедером: игры временно недоступны для скачивания ── */
+.dev-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+position: sticky;
+    top: 0;
+    z-index: 1000;
+    padding: 9px 16px;
+
+    background: linear-gradient(
+        90deg,
+        rgba(255, 91, 168, .74),
+        rgba(195, 33, 120, .68),
+        rgba(255, 91, 168, .74)
+    );
+    border-bottom: 1px solid rgba(255, 91, 168, .75);
+
+    color: #ffd6e8;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    letter-spacing: 0.15px;
+
+    cursor: pointer;
+    user-select: none;
+    transition: background .2s ease, border-color .2s ease;
+}
+
+.dev-banner:hover {
+    background: linear-gradient(
+        90deg,
+        rgba(255, 91, 168, .72),
+        rgba(195, 33, 120, .70),
+        rgba(255, 91, 168, .72)
+    );
+    border-bottom-color: rgba(255, 91, 168, .8);
+}
+
+.dev-banner:active {
+    transform: translateY(1px);
+}
+
+.dev-banner svg {
+    flex-shrink: 0;
+    color: #ff7bb5;
+}
+
+.dev-banner__arrow {
+    flex-shrink: 0;
+    opacity: .65;
+    transition: transform .2s ease, opacity .2s ease;
+}
+
+.dev-banner:hover .dev-banner__arrow {
+    opacity: 1;
+    transform: translateX(3px);
+}
+
+@media (max-width: 600px) {
+    .dev-banner {
+        font-size: 12px;
+        padding: 7px 12px;
+        gap: 8px;
+    }
+}
     </style>
 </head>
 
@@ -272,6 +341,25 @@ $stmt->execute([
          три пункта, из которых работал не каждый. Подменять базовое
          поведение браузера на весь документ нельзя. -->
     <div class="header-wrapper">
+        <!-- ⚠️ Баннер о временной недоступности загрузки игр -->
+<div class="dev-banner" role="alert"
+     onclick="location.href='https://t.me/dustore_official/322'"
+     title="Подробнее о ситуации">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+    <span>Игры временно недоступны для скачивания — мы уже работаем над решением</span>
+    <svg class="dev-banner__arrow" width="14" height="14" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="5" y1="12" x2="19" y2="12"/>
+        <polyline points="12 5 19 12 12 19"/>
+    </svg>
+</div>
         <div class="header">
             <!-- Единая поверхность хедера: фон + backdrop-filter + силуэт (clip-path). -->
             <span class="header__bg" aria-hidden="true"></span>
