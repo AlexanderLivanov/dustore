@@ -25,7 +25,7 @@ $page  = ($parts[0] ?? '') ?: 'home';
 $param = $parts[1] ?? null;
 if ($page === 'dev') $page = 'developer';
 
-$routes = ['home', 'catalog', 'game', 'library', 'profile', 'search', 'developer', 'chat', 'login', 'media', 'player'];
+$routes = ['home', 'catalog', 'game', 'library', 'profile', 'search', 'developer', 'chat', 'login', 'media', 'player', 'jam'];
 if (!in_array($page, $routes, true)) { header('Location: /m/', true, 302); exit; }
 
 $db = (new Database())->connect();

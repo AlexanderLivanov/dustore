@@ -300,3 +300,1347 @@ body {
     box-shadow: 0 4px 28px rgba(220, 35, 25, 0.5);
     transform: translateY(-2px);
 }
+
+.jam-overview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin: 12px 0;
+}
+
+.jam-prize,
+.jam-final {
+    position: relative;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 18px;
+    background:
+        linear-gradient(135deg, rgba(80, 16, 13, 0.65), rgba(15, 10, 10, 0.95));
+    border: 1px solid rgba(180, 55, 40, 0.3);
+    border-radius: 7px;
+    text-align: center;
+}
+
+.jam-prize-value {
+    color: #ffca48;
+    font-family: Georgia, serif;
+    font-size: clamp(30px, 5vw, 43px);
+    font-weight: 900;
+    text-shadow: 0 2px 12px rgba(255, 160, 20, 0.25);
+    margin: 5px 0;
+}
+
+.jam-prize-label,
+.jam-final-label {
+    color: #d7a65b;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 3px;
+}
+
+.jam-prize-extra {
+    color: #a99a88;
+    font-size: 9px;
+    letter-spacing: 2px;
+}
+
+.jam-final {
+    flex-direction: row;
+    gap: 18px;
+}
+
+.jam-final-icon {
+    color: #c83a2e;
+    font-size: 42px;
+}
+
+.jam-final-date {
+    color: #fff;
+    font-family: Georgia, serif;
+    font-size: clamp(19px, 3vw, 27px);
+    font-weight: 900;
+    margin-top: 7px;
+}
+
+.jam-final-place {
+    color: #d7a65b;
+    font-size: 10px;
+    letter-spacing: 4px;
+    margin-top: 5px;
+}
+
+.jam-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.jam-stat {
+    min-height: 95px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-radius: 6px;
+    transition: 0.2s;
+}
+
+.jam-stat:hover {
+    border-color: rgba(195, 65, 45, 0.5);
+}
+
+.jam-stat-value {
+    color: #ffca48;
+    font-family: Georgia, serif;
+    font-size: 32px;
+    font-weight: 900;
+}
+
+.jam-stat-label {
+    color: #999;
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    text-align: center;
+    margin-top: 5px;
+}
+
+.jam-registration {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    padding: 24px;
+    margin: 14px 28px 28px 14px;
+    background:
+        linear-gradient(110deg, rgba(104, 22, 18, 0.85), rgba(32, 12, 12, 0.95));
+    border: 1px solid rgba(220, 65, 45, 0.4);
+    border-radius: 7px;
+    box-shadow: inset 0 0 35px rgba(180, 25, 20, 0.08);
+}
+
+.jam-registration-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.jam-registration-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #e6a32b;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.jam-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #e6a32b;
+    box-shadow: 0 0 10px rgba(230, 163, 43, 0.6);
+}
+
+.jam-registration-title {
+    margin-top: 12px;
+    color: #fff;
+    font-family: Georgia, serif;
+    font-size: clamp(17px, 3vw, 25px);
+    font-weight: 900;
+}
+
+.jam-registration-description {
+    max-width: 450px;
+    margin-top: 8px;
+    color: #c4b8ad;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.jam-registration-dates {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 15px;
+    color: #e5b75b;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.jam-date-line {
+    width: 35px;
+    height: 1px;
+    background: #a43a2d;
+}
+
+.jam-register-wrapper {
+    min-height: auto;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+
+.jam-register {
+    gap: 18px;
+    white-space: nowrap;
+    font-size: 11px;
+}
+
+.jam-register span {
+    font-size: 18px;
+}
+
+.jam-register-hint {
+    margin-top: 9px;
+    color: #b6a49a;
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.jam-timeline-section {
+    margin: 32px 0;
+}
+
+.jam-section-heading,
+.jam-participants-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.jam-section-overline {
+    color: #a65d42;
+    font-size: 9px;
+    letter-spacing: 3px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+
+.jam-section-title {
+    color: #f0c06b;
+    font-family: Georgia, serif;
+    font-size: 21px;
+    font-weight: 900;
+    letter-spacing: 1px;
+}
+
+.jam-section-decoration {
+    color: #8d2923;
+    font-size: 28px;
+}
+
+.jam-timeline {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0;
+    position: relative;
+}
+
+.jam-timeline::before {
+    content: "";
+    position: absolute;
+    top: 19px;
+    left: 10%;
+    right: 10%;
+    height: 1px;
+    background: linear-gradient(to right, #a32626, #59402a);
+}
+
+.jam-timeline-item {
+    position: relative;
+    padding: 0 10px;
+}
+
+.jam-timeline-marker {
+    position: relative;
+    z-index: 1;
+    width: 39px;
+    height: 39px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 15px;
+    color: #f4c46a;
+    background: #381511;
+    border-radius: 50%;
+    font-family: Georgia, serif;
+    font-weight: 900;
+}
+
+.jam-timeline-date {
+    color: #d99d47;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.6;
+}
+
+.jam-timeline-title {
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 7px;
+    line-height: 1.4;
+}
+
+.jam-timeline-description {
+    color: #999;
+    font-size: 10px;
+    line-height: 1.6;
+    margin-top: 7px;
+}
+
+.jam-navigation {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.jam-navigation a {
+    padding: 9px 22px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.jam-navigation a.active {
+    background: #75211c;
+    color: #fff;
+}
+
+.jam-content {
+    padding: 22px 20px;
+}
+
+.jam-participants-header {
+    margin-bottom: 20px;
+}
+
+.jam-participants-count {
+    color: #999;
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.jam-participants-count span {
+    color: #f0c06b;
+    font-size: 20px;
+    font-weight: 900;
+}
+
+.jam-participants-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.jam-search {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 220px;
+    padding: 9px 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 5px;
+}
+
+.jam-search span {
+    color: #b18b5d;
+    font-size: 19px;
+}
+
+.jam-search input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: #fff;
+    font-size: 10px;
+}
+
+.jam-search input::placeholder {
+    color: #777;
+}
+
+.jam-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.jam-filters button {
+    padding: 8px 11px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    color: #999;
+    font-size: 9px;
+    cursor: pointer;
+}
+
+.jam-filters button.active {
+    background: #68201b;
+    border-color: #9c3b2d;
+    color: #fff;
+}
+
+.jam-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.jam-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.jam-table th {
+    padding: 13px 12px;
+    color: #a77a4b;
+    background: rgba(255, 255, 255, 0.035);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 9px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+}
+
+.jam-table td {
+    padding: 13px 12px;
+    color: #bbb;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.jam-table tbody tr {
+    transition: 0.2s;
+}
+
+.jam-table tbody tr:hover {
+    background: rgba(180, 40, 30, 0.08);
+}
+
+.jam-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #eee;
+    font-weight: 700;
+}
+
+.jam-avatar {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #33201c;
+    border: 1px solid #74402e;
+    border-radius: 5px;
+    color: #d3a45d;
+    font-size: 14px;
+}
+
+.jam-role {
+    color: #d5b17b;
+}
+
+.jam-participant-status {
+    display: inline-block;
+    padding: 5px 8px;
+    border-radius: 3px;
+    font-size: 9px;
+}
+
+.jam-participant-status.searching {
+    color: #e4b75e;
+    background: rgba(200, 145, 35, 0.12);
+}
+
+.jam-participant-status.teamed {
+    color: #82b997;
+    background: rgba(65, 145, 95, 0.12);
+}
+
+.jam-participant-status.solo {
+    color: #aaa4ce;
+    background: rgba(125, 105, 180, 0.12);
+}
+
+.jam-table-footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 5px;
+    color: #666;
+    font-size: 8px;
+    letter-spacing: 1px;
+}
+
+@media (max-width: 700px) {
+    .jam-overview {
+        grid-template-columns: 1fr;
+    }
+
+    .jam-prize,
+    .jam-final {
+        min-height: 100px;
+    }
+
+    .jam-stats {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+    }
+
+    .jam-stat {
+        min-height: 80px;
+    }
+
+    .jam-registration {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 18px;
+    }
+
+    .jam-register-wrapper {
+        width: 100%;
+    }
+
+    .jam-register {
+        width: 100%;
+        white-space: normal;
+    }
+
+    .jam-timeline {
+        grid-template-columns: 1fr;
+        gap: 20px;
+    }
+
+    .jam-timeline::before {
+        top: 15px;
+        bottom: 15px;
+        left: 19px;
+        right: auto;
+        width: 1px;
+        height: auto;
+    }
+
+    .jam-timeline-item {
+        display: flex;
+        gap: 14px;
+        padding: 0;
+    }
+
+    .jam-timeline-marker {
+        flex-shrink: 0;
+        margin: 0;
+    }
+
+    .jam-timeline-content {
+        padding-bottom: 5px;
+    }
+
+    .jam-participants-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .jam-search {
+        width: 100%;
+    }
+
+    .jam-filters {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        padding-bottom: 5px;
+    }
+
+    .jam-filters button {
+        flex-shrink: 0;
+    }
+
+    .jam-content {
+        padding: 18px 12px;
+    }
+
+    .jam-table {
+        min-width: 600px;
+    }
+
+    .jam-section-title {
+        font-size: 19px;
+    }
+}
+
+.jam-info {
+    display: flex;
+    flex-direction: column;
+    gap: 34px;
+    padding: 10px 0 25px;
+}
+
+.jam-info-prize {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 30px;
+    padding: 25px 28px;
+    border: 1px solid rgba(195, 33, 120, 0.3);
+    background: rgba(20, 4, 29, 0.55);
+}
+
+.jam-info-prize-value {
+    margin-top: 5px;
+    color: #e4b85c;
+    font-size: 38px;
+    font-weight: 800;
+}
+
+.jam-info-final {
+    text-align: right;
+}
+
+.jam-info-final-date {
+    margin-top: 7px;
+    font-size: 23px;
+    font-weight: 800;
+    color: #fff;
+}
+
+.jam-info-muted {
+    margin-top: 6px;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.jam-info-section {
+    max-width: 850px;
+}
+
+.jam-info-section p {
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 14px;
+    line-height: 1.8;
+    margin: 15px 0 0;
+}
+
+.jam-info-rules {
+    padding-left: 20px;
+    margin: 15px 0 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 14px;
+    line-height: 2;
+}
+
+.jam-secret-condition {
+    padding: 22px 26px;
+    border-left: 3px solid #c32178;
+    background: rgba(20, 4, 29, 0.65);
+}
+
+.jam-secret-title {
+    margin-top: 7px;
+    color: #e4b85c;
+    font-size: 22px;
+    font-weight: 800;
+}
+
+.jam-secret-text {
+    margin-top: 12px;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.jam-navigation a {
+    text-decoration: none;
+}
+
+@media (max-width: 650px) {
+    .jam-info-prize {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 22px;
+    }
+
+    .jam-info-final {
+        text-align: left;
+    }
+
+    .jam-info-prize-value {
+        font-size: 32px;
+    }
+
+    .jam-secret-text {
+        font-size: 15px;
+    }
+}
+
+.jam-timeline {
+    display: flex;
+    gap: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 5px 0 18px;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    scrollbar-color: #85352b rgba(255, 255, 255, 0.06);
+    cursor: grab;
+}
+
+.jam-timeline:active {
+    cursor: grabbing;
+}
+
+.jam-timeline::-webkit-scrollbar {
+    height: 5px;
+}
+
+.jam-timeline::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.jam-timeline::-webkit-scrollbar-thumb {
+    background: #85352b;
+    border-radius: 5px;
+}
+
+.jam-timeline::before {
+    top: 24px;
+    left: 19px;
+    right: auto;
+    width: 1340px;
+    height: 1px;
+}
+
+.jam-timeline-item {
+    flex: 0 0 190px;
+    min-width: 190px;
+    padding: 0 12px;
+    scroll-snap-align: start;
+}
+
+.jam-timeline-marker {
+    width: 39px;
+    height: 39px;
+    margin-bottom: 17px;
+}
+
+.jam-timeline-date {
+    font-size: 10px;
+}
+
+.jam-timeline-title {
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.jam-timeline-description {
+    font-size: 11px;
+    line-height: 1.65;
+}
+
+@media (max-width: 700px) {
+    .jam-timeline {
+        display: flex;
+        gap: 0;
+    }
+
+    .jam-timeline::before {
+        top: 24px;
+        left: 19px;
+        right: auto;
+        width: 1340px;
+        height: 1px;
+    }
+
+    .jam-timeline-item {
+        display: block;
+        flex: 0 0 190px;
+        min-width: 190px;
+        padding: 0 12px;
+    }
+
+    .jam-timeline-marker {
+        margin-bottom: 17px;
+    }
+}
+
+.jam-partners {
+    padding: 10px 0 30px;
+}
+
+.jam-partners-description {
+    max-width: 550px;
+    margin: 12px 0 25px;
+    color: #aaa;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.jam-partners-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.jam-partner {
+    min-height: 150px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 6px;
+    text-align: center;
+    transition: 0.2s;
+}
+
+.jam-partner:hover {
+    background: rgba(130, 35, 25, 0.12);
+    border-color: rgba(180, 65, 45, 0.4);
+}
+
+.jam-partner-logo {
+    width: 55px;
+    height: 55px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 13px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    color: #d7a65b;
+    font-size: 25px;
+}
+
+.jam-partner-name {
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.jam-partner-description {
+    margin-top: 6px;
+    color: #888;
+    font-size: 10px;
+}
+
+@media (max-width: 600px) {
+    .jam-partners-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.jam-timeline-shell {
+    position: relative;
+    width: 100%;
+    margin-top: 20px;
+    padding: 0 42px;
+}
+
+.jam-timeline {
+    position: relative;
+    display: flex;
+    gap: 0;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 8px 0 22px;
+    scroll-behavior: smooth;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+    scrollbar-color: #a34a32 rgba(255, 255, 255, 0.06);
+    cursor: grab;
+}
+
+.jam-timeline:active {
+    cursor: grabbing;
+}
+
+.jam-timeline::before {
+    content: none;
+}
+
+.jam-timeline::-webkit-scrollbar {
+    height: 6px;
+}
+
+.jam-timeline::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.jam-timeline::-webkit-scrollbar-thumb {
+    background: #a34a32;
+    border-radius: 10px;
+}
+
+.jam-timeline-item {
+    position: relative;
+    flex: 0 0 210px;
+    min-width: 210px;
+    padding: 0 14px;
+    scroll-snap-align: center;
+}
+
+.jam-timeline-item:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 19px;
+    left: 66px;
+    width: 144px;
+    height: 1px;
+    background: linear-gradient(90deg, #a34a32, #59402a);
+    z-index: 0;
+}
+
+.jam-timeline-marker {
+    position: relative;
+    z-index: 1;
+    width: 39px;
+    height: 39px;
+    margin-bottom: 17px;
+    border: 1px solid #79402d;
+    background: #381511;
+    transition: 0.25s;
+}
+
+.jam-timeline-item.active .jam-timeline-marker {
+    color: #fff;
+    background: #a52c22;
+    border-color: #ffc15c;
+    box-shadow: 0 0 0 5px rgba(220, 100, 40, 0.12), 0 0 22px rgba(255, 130, 40, 0.35);
+}
+
+.jam-timeline-item.active .jam-timeline-date {
+    color: #ffc15c;
+}
+
+.jam-timeline-item.active .jam-timeline-title {
+    color: #ffd58a;
+}
+
+.jam-timeline-item.active .jam-timeline-description {
+    color: #c9b9a7;
+}
+
+.jam-timeline-item.active .jam-timeline-content {
+    border-left: 2px solid #a52c22;
+    padding-left: 10px;
+}
+
+.jam-timeline-arrow {
+    position: absolute;
+    top: 50%;
+    z-index: 3;
+    width: 34px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: translateY(-50%);
+    background: rgba(100, 25, 20, 0.8);
+    border: 1px solid rgba(220, 120, 65, 0.45);
+    border-radius: 4px;
+    color: #f4c46a;
+    font-size: 30px;
+    line-height: 1;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.jam-timeline-arrow:hover {
+    background: #a52c22;
+    border-color: #e6a32b;
+    color: #fff;
+}
+
+.jam-timeline-arrow:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+
+.jam-timeline-prev {
+    left: 0;
+}
+
+.jam-timeline-next {
+    right: 0;
+}
+
+@media (max-width: 700px) {
+    .jam-timeline-shell {
+        padding: 0 32px;
+    }
+
+    .jam-timeline-item {
+        flex-basis: 200px;
+        min-width: 200px;
+    }
+
+    .jam-timeline-item:not(:last-child)::after {
+        width: 134px;
+    }
+
+    .jam-timeline-arrow {
+        width: 27px;
+        height: 38px;
+        font-size: 25px;
+    }
+}
+
+@media (max-width: 700px) {
+    .jam-page {
+        min-height: calc(100vh - 50px);
+        padding: 12px 0 0;
+    }
+
+    .jam-container {
+        width: 100%;
+        min-height: calc(100vh - 62px);
+        border-radius: 0;
+    }
+
+    .jam-banner {
+        min-height: 76px;
+        padding: 12px 8px;
+        border-bottom-width: 2px;
+    }
+
+    .jam-banner-title {
+        gap: 7px;
+        white-space: normal;
+    }
+
+    .jam-dustore {
+        font-size: clamp(19px, 5.8vw, 30px);
+    }
+
+    .jam-cross {
+        font-size: 22px;
+        flex-shrink: 0;
+    }
+
+    .jam-event {
+        font-size: clamp(11px, 3.4vw, 18px);
+        text-align: center;
+    }
+
+    .jam-ornament {
+        height: 14px;
+    }
+
+    .jam-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        margin: 12px 10px;
+    }
+
+    .jam-stat {
+        min-height: 70px;
+        padding: 8px 3px;
+    }
+
+    .jam-stat-value {
+        font-size: clamp(22px, 7vw, 30px);
+    }
+
+    .jam-stat-label {
+        font-size: 8px;
+        letter-spacing: 1px;
+    }
+
+    .jam-registration {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 18px;
+        margin: 12px;
+        padding: 17px 15px;
+    }
+
+    .jam-registration-title {
+        margin-top: 0;
+        font-size: 19px;
+        line-height: 1.3;
+    }
+
+    .jam-registration-description {
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .jam-registration-dates {
+        flex-wrap: wrap;
+        gap: 7px;
+        font-size: 9px;
+        letter-spacing: .5px;
+    }
+
+    .jam-date-line {
+        width: 16px;
+    }
+
+    .jam-register-wrapper {
+        width: 100%;
+    }
+
+    .jam-register {
+        width: 100%;
+        min-height: 48px;
+        padding: 12px;
+        justify-content: center;
+        gap: 8px;
+        white-space: normal;
+        text-align: center;
+        font-size: 11px;
+    }
+
+    .jam-register span {
+        font-size: 17px;
+    }
+
+    .jam-register-hint {
+        text-align: center;
+    }
+
+    .jam-navigation {
+        justify-content: flex-start;
+        gap: 0;
+        margin-top: 12px;
+        padding: 8px 6px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .jam-navigation::-webkit-scrollbar {
+        display: none;
+    }
+
+    .jam-navigation a {
+        flex: 0 0 auto;
+        padding: 10px 12px;
+        font-size: 10px;
+        letter-spacing: .3px;
+        white-space: nowrap;
+    }
+
+    .jam-nav-divider {
+        display: none;
+    }
+
+    .jam-content {
+        min-height: 280px;
+        padding: 17px 12px;
+    }
+
+    .jam-info {
+        gap: 25px;
+        padding: 5px 0 20px;
+    }
+
+    .jam-info-prize {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 20px;
+        padding: 19px 16px;
+    }
+
+    .jam-info-prize-value {
+        font-size: 32px;
+    }
+
+    .jam-info-muted {
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    .jam-info-final {
+        text-align: left;
+    }
+
+    .jam-info-final-date {
+        font-size: 21px;
+    }
+
+    .jam-info-section p {
+        font-size: 13px;
+        line-height: 1.75;
+    }
+
+    .jam-info-rules {
+        padding-left: 19px;
+        font-size: 13px;
+        line-height: 1.8;
+    }
+
+    .jam-section-title {
+        font-size: 18px;
+        line-height: 1.35;
+    }
+
+    .jam-timeline-section {
+        margin: 25px 0;
+    }
+
+    .jam-timeline-shell {
+        margin-top: 14px;
+        padding: 0 29px;
+    }
+
+    .jam-timeline {
+        gap: 0;
+        padding: 8px 0 18px;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        touch-action: pan-x;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .jam-timeline::-webkit-scrollbar {
+        display: none;
+    }
+
+    .jam-timeline-item {
+        flex: 0 0 190px;
+        min-width: 190px;
+        padding: 0 10px;
+        scroll-snap-align: start;
+    }
+
+    .jam-timeline-item:not(:last-child)::after {
+        left: 62px;
+        width: 128px;
+    }
+
+    .jam-timeline-marker {
+        width: 38px;
+        height: 38px;
+        margin-bottom: 14px;
+    }
+
+    .jam-timeline-date {
+        font-size: 9px;
+    }
+
+    .jam-timeline-title {
+        font-size: 12px;
+    }
+
+    .jam-timeline-description {
+        font-size: 11px;
+    }
+
+    .jam-timeline-arrow {
+        width: 25px;
+        height: 36px;
+        font-size: 23px;
+    }
+
+    .jam-secret-condition {
+        padding: 18px 16px;
+    }
+
+    .jam-secret-title {
+        font-size: 19px;
+    }
+
+    .jam-secret-text {
+        font-size: 15px;
+    }
+
+    .jam-partners {
+        padding: 5px 0 20px;
+    }
+
+    .jam-partners-description {
+        font-size: 12px;
+    }
+
+    .jam-partners-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .jam-partner {
+        min-height: 125px;
+        padding: 13px 8px;
+    }
+
+    .jam-partner-logo {
+        width: 43px;
+        height: 43px;
+        margin-bottom: 10px;
+        font-size: 21px;
+    }
+
+    .jam-partner-name {
+        font-size: 11px;
+        overflow-wrap: anywhere;
+    }
+
+    .jam-partner-description {
+        font-size: 9px;
+    }
+
+    .jam-empty {
+        min-height: 190px;
+        padding: 20px;
+    }
+
+    .jam-empty span {
+        font-size: 10px;
+        letter-spacing: 3px;
+    }
+
+    .jam-character {
+        top: 35px;
+        width: 115px;
+        height: 190px;
+        opacity: .3;
+    }
+
+    .jam-character-left {
+        left: -48px;
+    }
+
+    .jam-character-right {
+        right: -48px;
+    }
+}
+
+@media (max-width: 380px) {
+    .jam-dustore {
+        font-size: 19px;
+    }
+
+    .jam-event {
+        font-size: 10px;
+    }
+
+    .jam-registration {
+        margin: 10px;
+        padding: 15px 12px;
+    }
+
+    .jam-navigation a {
+        padding: 9px 10px;
+        font-size: 9px;
+    }
+
+    .jam-partners-list {
+        grid-template-columns: 1fr;
+    }
+}

@@ -172,7 +172,7 @@
         background: rgba(0, 0, 0, .40);
         box-shadow: inset 1px 1px 1px 1px #00000050;
         color: #ffffffcc;
-        font-family: "Bahnschrift Light", "Segoe UI", sans-serif;
+        font-family: "BahnschriftLight", "Segoe UI", sans-serif;
         font-size: 14px;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
@@ -404,4 +404,77 @@
 /* Панель скрыта, пока её не открыли (атрибут hidden) */
 .user-menu[hidden] {
     display: none !important;
+}
+
+
+@media screen and (max-width: 900px) {
+    .header {
+        --hdr-notch-w: 0px;
+    }
+
+    .header__bg {
+        height: 100%;
+        clip-path: inset(0);
+    }
+
+    .header::before,
+    .header::after,
+    .center-floating-block {
+        display: none !important;
+    }
+
+    .version-badge {
+        display: none !important;
+    }
+
+    .user-chip {
+        width: 38px;
+        height: 38px;
+        max-width: none;
+        padding: 0;
+        justify-content: center;
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .user-chip__name,
+    .user-chip__arrow {
+        display: none !important;
+    }
+
+    .user-chip__ava {
+        width: 32px;
+        height: 32px;
+        flex: 0 0 32px;
+    }
+
+    .buttons-left .nav-dropdown__menu {
+        display: none !important;
+        position: static;
+        min-width: 0;
+        margin: 0;
+        padding: 4px 0 4px 12px;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+        animation: none;
+    }
+
+    .buttons-left .nav-dropdown.open .nav-dropdown__menu {
+        display: block !important;
+    }
+
+    .header,
+    .header .button,
+    .buttons-left .button,
+    .buttons-right .button,
+    .user-chip,
+    .user-menu .button,
+    .nav-dropdown__item {
+        font-family: "BahnschriftLight", sans-serif !important;
+    }
 }

@@ -1,0 +1,780 @@
+<div id="dusty-helper-modal" class="dust-modal hidden">
+            <div class="dust-layout">
+
+                <!-- Левая часть: сцена с котиком -->
+                <div class="dust-layout__cat">
+                    <img id="dusty-cat" src="/swad/static/img/dastyframe1.png" alt="Дасти">
+                </div>
+
+                <!-- Правая часть: шапка + реплика + панель действий -->
+                <div class="dust-layout__right">
+
+                    <div class="dust-head">
+                        <span class="dust-name">Дасти</span>
+                        <button class="dust-helper-close" type="button" aria-label="Закрыть">&times;</button>
+                    </div>
+
+                    <div class="dust-layout__dialogue">
+                        <div id="dusty-text"></div>
+                    </div>
+
+                    <div class="dust-layout__actions">
+                        <button id="dusty-continue-btn" class="dust-close hidden" type="button">Продолжить</button>
+                        <!-- Кнопки тем и «Ещё вопрос?» добавляет JS с тем же классом .dust-close -->
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <script>
+            (function() {
+                const modal = document.getElementById('dusty-helper-modal');
+                const closeBtn = modal.querySelector('.dust-helper-close');
+                const continueBtn = document.getElementById('dusty-continue-btn');
+                const openBtn = document.getElementById('modeBtn');
+                const cat = document.getElementById('dusty-cat');
+                const textElement = document.getElementById('dusty-text');
+                const actionsPanel = document.querySelector('.dust-layout__actions');
+
+                // Звук печати
+                const typeSound = new Audio("/swad/static/sounds/dusty_fx.mp3");
+                typeSound.volume = 0.3;
+                const SOUND_EVERY_N_CHARS = 3;
+
+                // ---------- Скорости анимации ----------
+                const TALK_SPEED = 150; // скорость смены кадров при разговоре (мс)
+                const BLINK_SPEED = 100; // скорость переключения кадров моргания (мс)
+                const BLINK_PAUSE_MIN = 1000; // минимальная пауза между морганиями (мс)
+                const BLINK_PAUSE_MAX = 3000; // максимальная пауза между морганиями (мс)
+
+                // ---------- Кадры анимации по эмоциям ----------
+                const catEmotions = {
+                    normal: {
+                        talk: [
+                            "/swad/static/img/dastyframe1.png",
+                            "/swad/static/img/dastyframe2.png",
+                            "/swad/static/img/dastyframe3.png"
+                        ],
+                        idle: [
+                            "/swad/static/img/dastyframe_idle.png",
+                            "/swad/static/img/dastyframe_idle2.png"
+                        ]
+                    },
+                    happy: {
+                        talk: [
+                            "/swad/static/img/dastyframe_happy1.png",
+                            "/swad/static/img/dastyframe_happy2.png",
+                            "/swad/static/img/dastyframe_happy3.png"
+                        ],
+                        idle: [
+                            "/swad/static/img/dastyframe_happy_idle.png",
+                            "/swad/static/img/dastyframe_happy_idle2.png"
+                        ]
+                    },
+                    think: {
+                        talk: [
+                            "/swad/static/img/dastyframe_think1.png",
+                            "/swad/static/img/dastyframe_think2.png",
+                            "/swad/static/img/dastyframe_think3.png"
+                        ],
+                        idle: [
+                            "/swad/static/img/dastyframe_think_idle.png",
+                            "/swad/static/img/dastyframe_think_idle2.png",
+                            "/swad/static/img/dastyframe_think_idle3.png"
+                        ]
+                    },
+                    sleepy: {
+                        talk: [
+                            "/swad/static/img/dastyframe_sleepy1.png",
+                            "/swad/static/img/dastyframe_sleepy2.png",
+                            "/swad/static/img/dastyframe_sleepy3.png"
+                        ],
+                        idle: [
+                            "/swad/static/img/dastyframe_sleepy_idle.png",
+                            "/swad/static/img/dastyframe_sleepy_idle2.png"
+                        ]
+                    }
+                };
+
+                // ---------- База знаний Дасти (greetings и topics) ----------
+                const pagesTopics = {
+                    '/': {
+                        greetings: [
+                            "Ты на главной Dustore! Что хочешь узнать?",
+                            "О, привет! Давно не виделись. Куда направимся?",
+                            "Главная — сердце платформы. Выбирай, что интересно!"
+                        ],
+                        topics: [{
+                                label: "Что такое Dustore?",
+                                answer: "Dustore — это открытая платформа для инди-разработчиков и игроков. Тут можно публиковать игры, искать команду, участвовать в джемах и многое другое.",
+                                emotion: 'sleepy'
+                            },
+                            {
+                                label: "Куда пойти с главной?",
+                                answer: "С главной можно сразу перейти в каталог игр (кнопка «Игры») или зарегистрироваться, нажав «Войти в аккаунт» в правом верхнем углу."
+                            },
+                            {
+                                label: "Как стать разработчиком?",
+                                answer: "Нажми «Для разработчиков» в шапке, а затем «Войти в консоль». Если у тебя ещё нет аккаунта, система предложит создать его."
+                            },
+                            {
+                                label: "Что ещё входит в экосистему Dustore?",
+                                answer: "Кроме каталога игр есть L4T (поиск команды), DustAsset (магазин ассетов), FinV2 (приём платежей), а также GDDB, Dustore.Media, Dustore.GIB и HidL — они пока в разработке.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Как принять участие в джеме?",
+                                answer: "Загляни в раздел «Спринты» через меню «Платформа» — там можно зарегистрироваться на джем соло или командой и следить за этапами.",
+                                emotion: 'happy'
+                            }
+                        ]
+                    },
+                    '/explore': {
+                        greetings: [
+                            "Ты в каталоге игр! Чем помочь?",
+                            "Ищешь что-то конкретное? Я подскажу.",
+                            "Ого, сколько игр! Давай найдём ту самую."
+                        ],
+                        topics: [{
+                                label: "Как найти игру?",
+                                answer: "В каталоге можно искать по названию, фильтровать по жанрам или просто листать. Если не нашёл нужное, воспользуйся поиском (кнопка «Поиск»)."
+                            },
+                            {
+                                label: "Как скачать игру?",
+                                answer: "Зайди на страницу игры и нажми кнопку «Скачать». Если игра платная, сначала оплати через FinV2 — это наша платёжная система."
+                            },
+                            {
+                                label: "Есть ли возрастные ограничения?",
+                                answer: "Да, перед входом в каталог 18+ появится предупреждение и кнопка «Мне есть 18 лет» — на страницах таких игр тоже будет пометка.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Как отфильтровать игры по жанру?",
+                                answer: "В боковой панели каталога есть жанры: РПГ, Экшн, Хоррор, Аркада, Визуальная новелла, Платформер, Стратегия и другие — можно выбрать сразу несколько."
+                            },
+                            {
+                                label: "Как отсортировать игры?",
+                                answer: "Сверху каталога есть сортировка: Популярные, по Цене или Новые, плюс фильтр Бесплатные / Платные."
+                            }
+                        ]
+                    },
+                    '/search': {
+                        greetings: [
+                            "Ты в поиске! Что ищешь?",
+                            "Поиск — сила! Введи запрос, и я помогу.",
+                            "Что будем искать? Игру, разработчика, жанр?"
+                        ],
+                        topics: [{
+                                label: "Как искать по жанрам?",
+                                answer: "Введи ключевое слово или выбери жанр из подсказок. Можно искать и по названию игры, и по разработчику."
+                            },
+                            {
+                                label: "Что делать, если ничего не нашлось?",
+                                answer: "Попробуй другое написание или более общий запрос. Если совсем ничего нет — возможно, такая игра ещё не добавлена.",
+                                emotion: 'think'
+                            }
+                        ]
+                    },
+                    '/devs': {
+                        greetings: [
+                            "Ты в консоли разработчика! Нужна помощь?",
+                            "Привет, творец! Что сегодня создаём?",
+                            "Консоль — твой штаб. Спрашивай, не стесняйся."
+                        ],
+                        topics: [{
+                                label: "Как загрузить игру?",
+                                answer: "В консоли нажми «Добавить проект», заполни описание, загрузи файлы и отправь на модерацию. После проверки игра появится в каталоге."
+                            },
+                            {
+                                label: "Как подключить монетизацию?",
+                                answer: "В разделе «Финансы» ты можешь настроить цену игры и подключить FinV2. Комиссия платформы — 0%!",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Где взять команду?",
+                                answer: "Загляни в сервис L4T (Looking for a Team) — там можно найти художников, программистов и других специалистов."
+                            },
+                            {
+                                label: "Что такое GQI?",
+                                answer: "GQI — рейтинг качества игры, который платформа считает автоматически. Чем он выше, тем больше игроков увидят твой проект в каталоге и подборках."
+                            },
+                            {
+                                label: "Можно ли посмотреть аналитику?",
+                                answer: "Да, в консоли есть статистика по проектам: просмотры, скачивания, отзывы и рост аудитории.",
+                                emotion: 'happy'
+                            }
+                        ]
+                    },
+                    '/l4t': {
+                        greetings: [
+                            "Ты на бирже L4T! Ищешь команду или работу?",
+                            "L4T — место, где инди-творцы находят друг друга. Что интересует?",
+                            "Привет! Готов найти команду мечты или предложить свои навыки?"
+                        ],
+                        topics: [{
+                                label: "Чем «Проекты» отличаются от «Людей»?",
+                                answer: "Вкладка «Проекты» — заявки от студий и одиночек, ищущих людей в команду. Вкладка «Люди» — профили тех, кто сам ищет проект."
+                            },
+                            {
+                                label: "Как найти команду для проекта?",
+                                answer: "Создай заявку «Найти человека в команду» — укажи, кого ищешь, опыт и формат работы (удалёнка, гибкий график).",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Как предложить свои услуги?",
+                                answer: "Заполни свой профиль в L4T: укажи навыки, опыт и желаемую роль. Студии сами смогут тебя найти!"
+                            },
+                            {
+                                label: "Как откликнуться на заявку?",
+                                answer: "Открой заявку в ленте и нажми «Откликнуться». Свои отклики можно увидеть во вкладке «Отклики»."
+                            },
+                            {
+                                label: "Как нанять человека в студию?",
+                                answer: "Создай заявку от лица студии и собирай отклики от соискателей — так же, как обычный пользователь ищет команду.",
+                                emotion: 'think'
+                            }
+                        ]
+                    },
+                    '/assetstore': {
+                        greetings: [
+                            "Добро пожаловать в DustAsset — магазин ассетов!",
+                            "Тут можно купить готовые ассеты или продать свои. Что хочешь сделать?",
+                            "Ассеты, музыка, спрайты — всё для твоей игры. Спрашивай!"
+                        ],
+                        topics: [{
+                                label: "Как купить ассет?",
+                                answer: "Выбери понравившийся ассет и нажми «Купить». Оплата через FinV2, и файл сразу у тебя. Всё просто!",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Как продать свой ассет?",
+                                answer: "Нажми «Стать автором», загрузи ассет, укажи категорию, движок, лицензию и цену — и отправь на проверку.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Какие категории ассетов есть?",
+                                answer: "3D-модели, текстуры, музыка, звуки/SFX, спрайты и 2D, шейдеры, шрифты, скрипты, UI-киты, анимации, VFX и видео — 12 категорий."
+                            },
+                            {
+                                label: "Какие бывают лицензии?",
+                                answer: "CC0 (общественное достояние), CC BY, коммерческая и личное использование — можно фильтровать ассеты по лицензии."
+                            },
+                            {
+                                label: "Можно ли искать ассеты под конкретный движок?",
+                                answer: "Да, есть фильтр по движку: Unity, Godot, Unreal Engine, GameMaker, Defold или «любой»."
+                            }
+                        ]
+                    },
+                    '/player': {
+                        greetings: [
+                            "Это твой профиль! Тут вся твоя активность.",
+                            "Привет! Смотри свою статистику, достижения и настройки.",
+                            "Твой уютный уголок на Dustore. Что хочешь изменить?"
+                        ],
+                        topics: [{
+                                label: "Как изменить аватар?",
+                                answer: "Нажми на текущий аватар и загрузи новый. Картинка должна быть квадратной и не слишком тяжёлой.",
+                                emotion: 'normal'
+                            },
+                            {
+                                label: "Где посмотреть мои достижения?",
+                                answer: "В разделе «Достижения» собраны все твои награды. Чем активнее ты на платформе, тем их больше!",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Как изменить настройки профиля?",
+                                answer: "Нажми на шестерёнку или «Редактировать профиль». Там можно поменять имя, описание и приватность.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Как посмотреть мои отзывы?",
+                                answer: "На вкладке «Отзывы» видны все оценки и комментарии от других игроков и разработчиков."
+                            },
+                            {
+                                label: "Виден ли мой профиль в L4T?",
+                                answer: "Да, доступ к L4T привязан к единому аккаунту Dustore — заходить и регистрироваться отдельно не нужно."
+                            }
+                        ]
+                    },
+                    '/g': {
+                        greetings: [
+                            "Ты на странице игры! Хочешь узнать подробности?",
+                            "Вот она — игра! Смотри скриншоты, читай описание и решай, стоит ли скачивать.",
+                            "Привет! Готов оценить этот проект?"
+                        ],
+                        topics: [{
+                                label: "Как скачать эту игру?",
+                                answer: "Нажми большую кнопку «Скачать». Если игра платная, сначала оплати через FinV2. Нулевая комиссия для тебя!",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Как оставить отзыв?",
+                                answer: "Прокрути вниз до блока «Отзывы» и поставь оценку. Можешь написать подробный фидбек — разработчики будут рады."
+                            },
+                            {
+                                label: "Что значит «Название студии»?",
+                                answer: "Это студия-разработчик. Нажми на название, чтобы посмотреть все её игры и контакты."
+                            },
+                            {
+                                label: "Игра не запускается, что делать?",
+                                answer: "Проверь системные требования в описании. Если всё совпадает, нажми «Пожаловаться» или напиши в «Битый Пиксель».",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Что такое GQI у игры?",
+                                answer: "GQI — автоматический рейтинг качества на основе отзывов, скачиваний и активности вокруг игры. Чем он выше, тем чаще игра попадает в подборки."
+                            }
+                        ]
+                    },
+                    '/jams': {
+                        greetings: [
+                            "Ты на странице Спринтов! Готов к джему?",
+                            "Спринты — это про скорость и творчество. Расскажу подробнее?",
+                            "Джемы Dustore ждут тебя! Что хочешь узнать?"
+                        ],
+                        topics: [{
+                                label: "Что такое Спринты?",
+                                answer: "Это джемы Dustore — создавай игру в сжатые сроки, соревнуйся с другими командами и получай признание сообщества."
+                            },
+                            {
+                                label: "Как зарегистрироваться на джем?",
+                                answer: "Выбери джем, прими регламент и пользовательское соглашение, затем зарегистрируйся соло или командой — с ником, городом и ссылками на портфолио.",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Какие этапы у джема?",
+                                answer: "Обычно так: Регистрация → сам Джем (разработка) → Голосование → Завершение с итогами и наградами."
+                            },
+                            {
+                                label: "Как отслеживать своё участие?",
+                                answer: "Нажми «Моё участие» на странице Спринтов — там видны все джемы, в которых ты зарегистрирован."
+                            },
+                            {
+                                label: "Можно ли создать свой джем?",
+                                answer: "Да! Кнопка «Создать спринт» позволяет настроить название, тему, даты, призы и экспертов — и опубликовать джем.",
+                                emotion: 'think'
+                            }
+                        ]
+                    },
+                    '/about': {
+                        greetings: [
+                            "Ты на странице «О нас»! Расскажу про команду Dustore?",
+                            "Здесь мы — живые люди (и один кот), которые делают Dustore.",
+                            "Хочешь узнать историю платформы? Ты по адресу!"
+                        ],
+                        topics: [{
+                                label: "Кто делает Dustore?",
+                                answer: "Над платформой работают Dust Games Studio и Crazy Projects Lab — команда энтузиастов игровой индустрии."
+                            },
+                            {
+                                label: "Какая миссия у Dustore?",
+                                answer: "Создать пространство, где разработчики могут реализовать идеи, а игроки — открывать уникальные проекты, без высоких комиссий и лишних барьеров."
+                            },
+                            {
+                                label: "Какая история у платформы?",
+                                answer: "Идея родилась в конце 2024 года, домен зарегистрировали в мае 2025-го, дальше — предварительная оценка, открытое бета-тестирование и постепенный релиз.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Какие ценности у команды?",
+                                answer: "Инновации, сообщество, справедливость, страсть к играм, взаимопомощь и отзывчивость к отзывам пользователей."
+                            }
+                        ]
+                    },
+                    '/stat': {
+                        greetings: [
+                            "Ты на странице статистики! Любишь циферки?",
+                            "Тут вся жизнь Dustore в цифрах — что показать?",
+                            "Статистика обновляется в реальном времени. Спрашивай!"
+                        ],
+                        topics: [{
+                                label: "Что показывает эта страница?",
+                                answer: "Количество пользователей, студий, игр, отзывов, средний рейтинг и GQI, а также графики роста пользователей и игр по времени."
+                            },
+                            {
+                                label: "Что такое «Онлайн»?",
+                                answer: "Это число людей, активных на платформе прямо сейчас — счётчик обновляется в реальном времени.",
+                                emotion: 'happy'
+                            },
+                            {
+                                label: "Где посмотреть топ игр?",
+                                answer: "Прокрути вниз до блока «Топ игр» — там список самых просматриваемых проектов платформы."
+                            }
+                        ]
+                    },
+                    '/login': {
+                        greetings: [
+                            "Тут можно войти или зарегистрироваться!",
+                            "Вход или регистрация — выбирай, что нужно.",
+                            "Пара шагов — и ты в экосистеме Dustore!"
+                        ],
+                        topics: [{
+                                label: "Как зарегистрироваться?",
+                                answer: "Укажи email и имя пользователя, придумай пароль от 8 символов, затем можно заполнить имя, фамилию и страну — или сразу пропустить этот шаг."
+                            },
+                            {
+                                label: "Можно ли войти через Telegram?",
+                                answer: "Да, есть быстрый вход через Telegram — без пароля. Если кнопка не появляется, попробуй VPN, Telegram иногда блокируют провайдеры.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Забыл пароль, что делать?",
+                                answer: "Нажми «Забыли пароль?», введи email — мы пришлём ссылку для сброса."
+                            }
+                        ]
+                    },
+                    '/notifications': {
+                        greetings: [
+                            "Тут все важные уведомления Dustore!",
+                            "Проверяем, что нового? Я подскажу.",
+                            "Колокольчик привёл тебя сюда не просто так!"
+                        ],
+                        topics: [{
+                                label: "Какие бывают уведомления?",
+                                answer: "Сюда приходят уведомления о статусе модерации игр, откликах на L4T, новых отзывах и других важных событиях на платформе."
+                            },
+                            {
+                                label: "Как узнать о непрочитанных уведомлениях?",
+                                answer: "Красная точка на колокольчике в шапке сайта покажет, что есть что-то новое и непрочитанное.",
+                                emotion: 'happy'
+                            }
+                        ]
+                    },
+                    '_default': {
+                        greetings: [
+                            "Я Дасти! Чем могу помочь?",
+                            "Привет-привет! Что будем делать?",
+                            "Дасти на связи. Задавай вопрос!"
+                        ],
+                        topics: [{
+                                label: "Что такое Dustore?",
+                                answer: "Dustore — это платформа для инди-разработчиков и игроков. Здесь ты можешь находить новые игры или публиковать свои."
+                            },
+                            {
+                                label: "Как зарегистрироваться?",
+                                answer: "Нажми «Войти в аккаунт» в правом верхнем углу. Регистрация бесплатная."
+                            },
+                            {
+                                label: "Какие разделы появились недавно?",
+                                answer: "Загляни в «Спринты» (джемы), «О нас», «Ассеты» и L4T — там много нового, что можно изучить.",
+                                emotion: 'think'
+                            },
+                            {
+                                label: "Где я сейчас?",
+                                answer: "Я вижу текущую страницу, но у меня пока нет для неё специальных подсказок. Попробуй спросить что-то общее!",
+                                emotion: 'think'
+                            }
+                        ]
+                    }
+                };
+
+                const timeGreetings = {
+                    morning: [
+                        "Доброе утро! Как настроение?",
+                        "Утречка! Кофе уже выпил?",
+                        "Солнышко встало — пора за игры!"
+                    ],
+                    day: [
+                        "Добрый день! Самое время для новых открытий.",
+                        "День в разгаре! Чем займёмся?",
+                        "Привет! Не пора ли немного поиграть?"
+                    ],
+                    evening: [
+                        "Добрый вечер! Как прошёл день?",
+                        "Вечер — лучшее время для инди-игр.",
+                        "Привет! Готов к вечерним приключениям?"
+                    ],
+                    night: [
+                        "Полуночничаешь? Я с тобой.",
+                        "Ночью тоже работаем! Что нужно?",
+                        "Тихая ночь — отличное время для вопросов."
+                    ]
+                };
+
+                let currentPath = window.location.pathname;
+
+                // Убираем завершающий слэш (кроме корня '/'), чтобы '/devs/' и '/devs' считались одной страницей
+                if (currentPath.length > 1 && currentPath.endsWith('/')) {
+                    currentPath = currentPath.slice(0, -1);
+                }
+
+                // Приводим динамические пути к базовым ключам
+                if (currentPath.startsWith('/g/')) currentPath = '/g';
+                else if (currentPath.startsWith('/player/')) currentPath = '/player';
+                else if (currentPath.startsWith('/l4t/')) currentPath = '/l4t';
+                else if (currentPath.startsWith('/assetstore/')) currentPath = '/assetstore';
+                const pageData = pagesTopics[currentPath] || pagesTopics['_default'];
+
+                // ---------- Переменные анимации ----------
+                let frameIndex = 0;
+                let animationInterval = null;
+                let idleTimeout = null;
+                let blinkInterval = null; // интервал для кадров моргания
+                let charIndex = 0;
+                let soundCounter = 0;
+                let typingTimer = null; // хранит setTimeout печати
+                let isModalOpen = false; // флаг, что модалка открыта
+                let currentEmotion = 'normal';
+                let currentFrames = catEmotions.normal.idle;
+
+                // ---------- Управление анимацией ----------
+                function stopAnimation() {
+                    clearTimeout(typingTimer);
+                    typingTimer = null;
+                    if (animationInterval) {
+                        clearInterval(animationInterval);
+                        animationInterval = null;
+                    }
+                    if (idleTimeout) {
+                        clearTimeout(idleTimeout);
+                        idleTimeout = null;
+                    }
+                    if (blinkInterval) { // <-- добавь это
+                        clearInterval(blinkInterval);
+                        blinkInterval = null;
+                    }
+                }
+
+                // Анимация говорения (равномерная смена кадров)
+                function startTalkAnimation(frames) {
+                    stopAnimation();
+                    if (!frames || frames.length === 0) return;
+                    currentFrames = frames;
+                    frameIndex = 0;
+                    cat.src = frames[0];
+                    animationInterval = setInterval(() => {
+                        frameIndex = (frameIndex + 1) % frames.length;
+                        cat.src = frames[frameIndex];
+                    }, TALK_SPEED);
+                }
+
+                // Анимация моргания с паузами
+                function startIdleAnimation(frames) {
+                    stopAnimation();
+                    if (!frames || frames.length < 2) {
+                        cat.src = frames?.[0] || catEmotions.normal.idle[0];
+                        return;
+                    }
+                    currentFrames = frames;
+
+                    function blinkCycle() {
+                        // Показываем открытые глаза (первый кадр)
+                        cat.src = frames[0];
+                        const pause = BLINK_PAUSE_MIN + Math.random() * (BLINK_PAUSE_MAX - BLINK_PAUSE_MIN);
+                        idleTimeout = setTimeout(() => {
+                            let step = 1;
+                            cat.src = frames[step];
+                            blinkInterval = setInterval(() => {
+                                step++;
+                                if (step >= frames.length) {
+                                    clearInterval(blinkInterval);
+                                    blinkInterval = null; // не обязательно, но для чистоты
+                                    cat.src = frames[0];
+                                    blinkCycle();
+                                } else {
+                                    cat.src = frames[step];
+                                }
+                            }, BLINK_SPEED);
+                        }, pause);
+                    }
+
+                    blinkCycle();
+                }
+
+                // ---------- Запуск эмоций ----------
+                function startCatTalk(emotion = 'normal') {
+                    currentEmotion = emotion;
+                    const frames = catEmotions[emotion]?.talk || catEmotions.normal.talk;
+                    startTalkAnimation(frames);
+                }
+
+                function startCatIdle(emotion = 'normal') {
+                    currentEmotion = emotion;
+                    const frames = catEmotions[emotion]?.idle || catEmotions.normal.idle;
+                    startIdleAnimation(frames);
+                }
+
+                // Подмигивание
+                function winkAnimation(callback) {
+                    stopAnimation();
+                    cat.src = "/swad/static/img/dastyframe_half.png";
+                    setTimeout(() => {
+                        cat.src = "/swad/static/img/dastyframe_full.png";
+                        setTimeout(() => {
+                            startCatIdle(currentEmotion);
+                            if (callback) callback();
+                        }, 900);
+                    }, 700);
+                }
+
+                // ---------- Побуквенная печать (с эмоцией) ----------
+                function typeText(text, emotion = 'normal', onComplete) {
+                    clearTimeout(typingTimer);
+                    textElement.textContent = '';
+                    charIndex = 0;
+                    soundCounter = 0;
+                    startCatTalk(emotion);
+
+                    function type() {
+                        if (charIndex < text.length) {
+                            textElement.textContent += text.charAt(charIndex);
+                            soundCounter++;
+                            if (soundCounter % SOUND_EVERY_N_CHARS === 0) {
+                                typeSound.currentTime = 0;
+                                typeSound.play().catch(() => {});
+                            }
+                            charIndex++;
+                            typingTimer = setTimeout(type, 25);
+                        } else {
+                            startCatIdle(emotion);
+                            if (onComplete) onComplete();
+                        }
+                    }
+                    type();
+                }
+
+                // ---------- Панель действий ----------
+                function clearActions() {
+                    actionsPanel.innerHTML = '';
+                }
+
+                function getRandomGreeting() {
+                    const greetings = Array.isArray(pageData.greetings) ?
+                        pageData.greetings : [pageData.greeting || "Привет!"];
+                    return greetings[Math.floor(Math.random() * greetings.length)];
+                }
+
+                function showTopicsMenu() {
+                    clearActions();
+                    pageData.topics.forEach(topic => {
+                        const btn = document.createElement('button');
+                        btn.className = 'dust-close';
+                        btn.textContent = topic.label;
+                        btn.addEventListener('click', () => {
+                            clearActions();
+                            const isNight = (new Date().getHours() >= 0 && new Date().getHours() < 6);
+                            const emotion = topic.emotion || (isNight ? 'sleepy' : 'normal');
+                            typeText(topic.answer, emotion, () => {
+                                if (topic.wink) {
+                                    winkAnimation(() => {
+                                        showBackButton();
+                                    });
+                                } else {
+                                    showBackButton();
+                                }
+                            });
+                        });
+                        actionsPanel.appendChild(btn);
+                    });
+
+                    function showBackButton() {
+                        const backBtn = document.createElement('button');
+                        backBtn.className = 'dust-close';
+                        backBtn.textContent = 'Ещё вопрос?';
+                        backBtn.addEventListener('click', () => {
+                            textElement.textContent = getRandomGreeting();
+                            showTopicsMenu();
+                        });
+                        actionsPanel.appendChild(backBtn);
+                    }
+                }
+
+                // ---------- Открытие / закрытие ----------
+                /* Блокировка скролла страницы под модалкой.
+                   Сначала это был класс + правило overflow:hidden в header.css,
+                   но на витрине и главной страница всё равно прокручивалась:
+                   у каждой из них своя таблица стилей, и какое-то из правил
+                   для body оказывалось сильнее. Вместо того чтобы искать, какое
+                   именно, ставим inline-стиль — он бьёт любую таблицу стилей,
+                   кроме !important, и не зависит от того, что подключено
+                   на конкретной странице.
+
+                   Заодно компенсируем ширину исчезнувшей полосы прокрутки:
+                   без этого при открытии модалки вся страница дёргается вбок. */
+                let dustyScrollLock = null;
+
+                function lockPageScroll() {
+                    if (dustyScrollLock) return;
+                    const html = document.documentElement;
+                    const gap = window.innerWidth - html.clientWidth;
+
+                    dustyScrollLock = {
+                        htmlOverflow: html.style.overflow,
+                        bodyOverflow: document.body.style.overflow,
+                        bodyPadding: document.body.style.paddingRight
+                    };
+
+                    html.style.overflow = 'hidden';
+                    document.body.style.overflow = 'hidden';
+                    if (gap > 0) document.body.style.paddingRight = gap + 'px';
+                }
+
+                function unlockPageScroll() {
+                    if (!dustyScrollLock) return;
+                    document.documentElement.style.overflow = dustyScrollLock.htmlOverflow;
+                    document.body.style.overflow = dustyScrollLock.bodyOverflow;
+                    document.body.style.paddingRight = dustyScrollLock.bodyPadding;
+                    dustyScrollLock = null;
+                }
+
+                function openModal() {
+                    modal.classList.remove('hidden');
+                    lockPageScroll();
+                    isModalOpen = true;
+                    textElement.textContent = '';
+                    clearActions();
+
+                    const hour = new Date().getHours();
+                    let greeting;
+                    let greetingEmotion = 'normal'; // эмоция для приветствия
+
+                    // Определяем время суток
+                    let timeKey;
+                    if (hour >= 6 && hour < 12) timeKey = 'morning';
+                    else if (hour >= 12 && hour < 18) timeKey = 'day';
+                    else if (hour >= 18 && hour < 24) timeKey = 'evening';
+                    else {
+                        timeKey = 'night';
+                        greetingEmotion = 'sleepy'; // ночью Дасти сонный
+                    }
+
+                    if (Math.random() < 0.4) {
+                        const arr = timeGreetings[timeKey];
+                        greeting = arr[Math.floor(Math.random() * arr.length)];
+                    } else {
+                        greeting = getRandomGreeting();
+                        // если не временное приветствие, но ночь – всё равно сонный
+                        if (timeKey === 'night') greetingEmotion = 'sleepy';
+                    }
+
+                    // Печатаем приветствие с нужной эмоцией
+                    typeText(greeting, greetingEmotion, () => {
+                        showTopicsMenu();
+                    });
+                }
+
+                function closeModal() {
+                    modal.classList.add('hidden');
+                    unlockPageScroll();
+                    isModalOpen = false;
+                    stopAnimation();
+                    cat.src = catEmotions.normal.idle[0];
+                }
+
+                openBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    openModal();
+                });
+
+                closeBtn.addEventListener('click', closeModal);
+
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) closeModal();
+                });
+
+                continueBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                });
+            })();
+        </script>

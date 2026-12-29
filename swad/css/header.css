@@ -1,12 +1,13 @@
 @font-face {
-  font-family: "BahnschriftLight";
-  src: url("bahnschrift_light.ttf") format("truetype");
-  font-weight: 200;
+    font-family: "BahnschriftLight";
+    src: url("bahnschrift_light.ttf") format("truetype");
+    font-weight: 200;
 }
 
 .header {
-font-family: "BahnschriftLight";
-min-height: 68px;          /* фиксируем минимальную высоту */
+    font-family: "BahnschriftLight";
+    min-height: 68px;
+    /* фиксируем минимальную высоту */
     overflow: visible;
 }
 
@@ -20,7 +21,7 @@ min-height: 68px;          /* фиксируем минимальную высо
 
 
 body {
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     margin: 0;
     padding: 0;
     overflow-x: hidden;
@@ -46,7 +47,8 @@ body {
 .nav-dropdown__item--disabled {
     opacity: 0.4;
     cursor: not-allowed;
-    pointer-events: none; /* отключает клики */
+    pointer-events: none;
+    /* отключает клики */
     color: rgba(255, 255, 255, 0.3);
     text-decoration: none;
     user-select: none;
@@ -70,11 +72,7 @@ body {
     justify-content: center;
 }
 
-.center-section {
-
-
-
-}
+.center-section {}
 
 .left-section {
     justify-content: center;
@@ -91,11 +89,11 @@ body {
 .buttons-right {
     display: flex;
     gap: 7px;
-    background-color:#00000066;
+    background-color: #00000066;
     margin-top: 20px;
     padding: 5px;
     border-radius: 11px;
-    font-family: "Bahnschrift Light";
+    font-family: "BahnschriftLight";
     box-shadow: inset 1px 1px 1px 2px #00000050;
 }
 
@@ -123,7 +121,7 @@ body {
     border-radius: 9px;
     cursor: pointer;
     box-shadow: 1px 1px 1px 1px #00000060;
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     font-size: 13pt;
     transition: all .2s;
     width: auto;
@@ -133,7 +131,7 @@ body {
 .buttons-left .button {
     text-align: left;
     padding: 10px 25px 10px 25px !important;
-    font-family:"Bahnschrift Light" !important;
+    font-family: "BahnschriftLight" !important;
     font-size: 13pt;
     box-shadow: 1px 1px 1px 1px #00000060;
     color: #ffffffa1;
@@ -146,21 +144,21 @@ body {
     margin-top: 10px;
     color: white;
     font-size: 11pt;
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     text-align: center;
 }
 
 .footer a {
     color: white;
     font-size: 7pt;
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     text-align: center;
 }
 
 .footer-p {
     color: white;
     font-size: 7pt;
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     text-align: center;
 }
 
@@ -168,7 +166,7 @@ body {
 .button:hover {
     background-color: #ffffff40;
     color: white;
-    font-family:"Bahnschrift Light";
+    font-family: "BahnschriftLight";
     transition: all .15s;
     padding: 10px 25px 10px 25px;
     border: none;
@@ -176,16 +174,19 @@ body {
 
 .image {
     position: relative;
-    display: inline-block; /* Ãƒâ€˜Ã¢â‚¬Â¡Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¾ÃƒÂÃ‚Â±Ãƒâ€˜Ã¢â‚¬Â¹ Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°ÃƒÂÃ‚Â·ÃƒÂÃ‚Â¼ÃƒÂÃ‚ÂµÃƒâ€˜Ã¢â€šÂ¬ Ãƒâ€˜Ã‚ÂÃƒÂÃ‚Â¾ÃƒÂÃ‚Â¾Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â²ÃƒÂÃ‚ÂµÃƒâ€˜Ã¢â‚¬Å¡Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â²ÃƒÂÃ‚Â¾ÃƒÂÃ‚Â²ÃƒÂÃ‚Â°ÃƒÂÃ‚Â» ÃƒÂÃ‚ÂºÃƒÂÃ‚Â°Ãƒâ€˜Ã¢â€šÂ¬Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¸ÃƒÂÃ‚Â½ÃƒÂÃ‚ÂºÃƒÂÃ‚Âµ */
+    display: inline-block;
+    /* Ãƒâ€˜Ã¢â‚¬Â¡Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¾ÃƒÂÃ‚Â±Ãƒâ€˜Ã¢â‚¬Â¹ Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°ÃƒÂÃ‚Â·ÃƒÂÃ‚Â¼ÃƒÂÃ‚ÂµÃƒâ€˜Ã¢â€šÂ¬ Ãƒâ€˜Ã‚ÂÃƒÂÃ‚Â¾ÃƒÂÃ‚Â¾Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â²ÃƒÂÃ‚ÂµÃƒâ€˜Ã¢â‚¬Å¡Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â²ÃƒÂÃ‚Â¾ÃƒÂÃ‚Â²ÃƒÂÃ‚Â°ÃƒÂÃ‚Â» ÃƒÂÃ‚ÂºÃƒÂÃ‚Â°Ãƒâ€˜Ã¢â€šÂ¬Ãƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¸ÃƒÂÃ‚Â½ÃƒÂÃ‚ÂºÃƒÂÃ‚Âµ */
 }
 
 .image img {
     width: auto;
     height: 70px;
-    transition: transform 0.01s ease-out; /* ÃƒÂÃ‚Â±Ãƒâ€˜Ã¢â‚¬Â¹Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°Ãƒâ€˜Ã‚Â Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚ÂµÃƒÂÃ‚Â°ÃƒÂÃ‚ÂºÃƒâ€˜Ã¢â‚¬Â ÃƒÂÃ‚Â¸Ãƒâ€˜Ã‚Â */
+    transition: transform 0.01s ease-out;
+    /* ÃƒÂÃ‚Â±Ãƒâ€˜Ã¢â‚¬Â¹Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°Ãƒâ€˜Ã‚Â Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚ÂµÃƒÂÃ‚Â°ÃƒÂÃ‚ÂºÃƒâ€˜Ã¢â‚¬Â ÃƒÂÃ‚Â¸Ãƒâ€˜Ã‚Â */
     transform-style: preserve-3d;
     will-change: transform;
-    backface-visibility: hidden; /* ÃƒÂÃ‚Â´ÃƒÂÃ‚Â»Ãƒâ€˜Ã‚Â ÃƒÂÃ‚Â¿ÃƒÂÃ‚Â»ÃƒÂÃ‚Â°ÃƒÂÃ‚Â²ÃƒÂÃ‚Â½ÃƒÂÃ‚Â¾Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¸ */
+    backface-visibility: hidden;
+    /* ÃƒÂÃ‚Â´ÃƒÂÃ‚Â»Ãƒâ€˜Ã‚Â ÃƒÂÃ‚Â¿ÃƒÂÃ‚Â»ÃƒÂÃ‚Â°ÃƒÂÃ‚Â²ÃƒÂÃ‚Â½ÃƒÂÃ‚Â¾Ãƒâ€˜Ã‚ÂÃƒâ€˜Ã¢â‚¬Å¡ÃƒÂÃ‚Â¸ */
     position: relative;
     z-index: 1;
     margin-top: 35px;
@@ -199,14 +200,12 @@ body {
     left: 0;
     width: 100%;
     height: 100%;
-    background: linear-gradient(
-        125deg,
-        transparent 0%,
-        rgba(var(--brand-hi-rgb, 255, 42, 109), 0.3) 20%,
-        rgba(5, 217, 232, 0.3) 40%,
-        rgba(255, 215, 0, 0.3) 60%,
-        transparent 80%
-    );
+    background: linear-gradient(125deg,
+            transparent 0%,
+            rgba(var(--brand-hi-rgb, 255, 42, 109), 0.3) 20%,
+            rgba(5, 217, 232, 0.3) 40%,
+            rgba(255, 215, 0, 0.3) 60%,
+            transparent 80%);
     background-size: 200% 200%;
     background-position: var(--bg-x, 0%) var(--bg-y, 0%);
     opacity: 0;
@@ -221,9 +220,7 @@ body {
     opacity: 1;
 }
 
-.header .image img:hover {
-
-}
+.header .image img:hover {}
 
 
 
@@ -480,6 +477,7 @@ body.moonlight-theme .vote-image {
         transform: translateY(0);
         opacity: 1;
     }
+
     to {
         transform: translateY(-100%);
         opacity: 0;
@@ -515,14 +513,12 @@ body.moonlight-theme .vote-image {
     left: 0;
     width: 100%;
     height: 100%;
-    background: linear-gradient(
-        125deg,
-        transparent 0%,
-        rgba(var(--brand-hi-rgb, 255, 42, 109), 0.4) 20%,
-        rgba(5, 217, 232, 0.4) 40%,
-        rgba(255, 215, 0, 0.4) 60%,
-        transparent 80%
-    );
+    background: linear-gradient(125deg,
+            transparent 0%,
+            rgba(var(--brand-hi-rgb, 255, 42, 109), 0.4) 20%,
+            rgba(5, 217, 232, 0.4) 40%,
+            rgba(255, 215, 0, 0.4) 60%,
+            transparent 80%);
     background-size: 200% 200%;
     background-position: var(--bg-x, 0%) var(--bg-y, 0%);
     opacity: 0;
@@ -602,12 +598,21 @@ body.moonlight-theme .image img {
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @keyframes pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.1); }
+
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.1);
+    }
 }
 
 /* ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ Dropdown Ãƒâ€šÃ‚Â«ÃƒÂÃ¢â‚¬ÂÃƒÂÃ‚Â»Ãƒâ€˜Ã‚Â Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°ÃƒÂÃ‚Â·Ãƒâ€˜Ã¢â€šÂ¬ÃƒÂÃ‚Â°ÃƒÂÃ‚Â±ÃƒÂÃ‚Â¾Ãƒâ€˜Ã¢â‚¬Å¡Ãƒâ€˜Ã¢â‚¬Â¡ÃƒÂÃ‚Â¸ÃƒÂÃ‚ÂºÃƒÂÃ‚Â¾ÃƒÂÃ‚Â²Ãƒâ€šÃ‚Â» ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ÃƒÂ¢Ã¢â‚¬ÂÃ¢â€šÂ¬ */
@@ -652,8 +657,15 @@ body.moonlight-theme .image img {
 }
 
 @keyframes dropdownIn {
-    from { opacity: 0; transform: translateY(-6px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .nav-dropdown__item {
@@ -686,6 +698,7 @@ body.moonlight-theme .image img {
         padding: 0 0 0 12px;
         animation: none;
     }
+
     .nav-dropdown.open .nav-dropdown__menu {
         display: block;
     }
@@ -723,19 +736,19 @@ body.moonlight-theme .image img {
 
 #dusty-helper-modal {
     /* ── Тема Appollo ── */
-    --d-scrim:      rgba(6, 1, 10, 0.86);
-    --d-panel-top:  #2c1240;
-    --d-panel-bot:  #1f0a2b;
-    --d-stage-top:  #3a1850;
-    --d-stage-bot:  #2a0f3a;
-    --d-line:       rgba(255, 255, 255, 0.11);
-    --d-line-soft:  rgba(255, 255, 255, 0.06);
-    --d-text:       #f2e9f6;
-    --d-muted:      rgba(242, 233, 246, 0.45);
-    --d-accent:     #c32178;
-    --d-accent-hi:  #e6379a;
-    --d-btn:        rgba(255, 255, 255, 0.05);
-    --d-btn-hover:  rgba(195, 33, 120, 0.20);
+    --d-scrim: rgba(6, 1, 10, 0.86);
+    --d-panel-top: #2c1240;
+    --d-panel-bot: #1f0a2b;
+    --d-stage-top: #3a1850;
+    --d-stage-bot: #2a0f3a;
+    --d-line: rgba(255, 255, 255, 0.11);
+    --d-line-soft: rgba(255, 255, 255, 0.06);
+    --d-text: #f2e9f6;
+    --d-muted: rgba(242, 233, 246, 0.45);
+    --d-accent: #c32178;
+    --d-accent-hi: #e6379a;
+    --d-btn: rgba(255, 255, 255, 0.05);
+    --d-btn-hover: rgba(195, 33, 120, 0.20);
 
     position: fixed;
     inset: 0;
@@ -752,19 +765,19 @@ body.moonlight-theme .image img {
 
 /* ── Тема Moonlight: только цвета ── */
 body.moonlight-theme #dusty-helper-modal {
-    --d-scrim:      rgba(var(--moon-deep-rgb, 2, 5, 13), 0.86);
-    --d-panel-top:  rgb(var(--moon-raised-rgb, 24, 34, 56));
-    --d-panel-bot:  rgb(var(--moon-raised-rgb, 16, 24, 41));
-    --d-stage-top:  rgb(var(--moon-line-rgb, 31, 44, 72));
-    --d-stage-bot:  rgb(var(--moon-raised-rgb, 22, 31, 53));
-    --d-line:       rgba(var(--moon-ink-rgb, 184, 200, 255), 0.15);
-    --d-line-soft:  rgba(var(--moon-ink-rgb, 184, 200, 255), 0.08);
-    --d-text:       rgb(var(--moon-ink-rgb, 234, 240, 255));
-    --d-muted:      rgba(var(--moon-ink-rgb, 184, 200, 255), 0.48);
-    --d-accent:     rgb(var(--moon-accent-rgb, 62, 122, 217));
-    --d-accent-hi:  rgb(var(--moon-hi-rgb, 86, 144, 240));
-    --d-btn:        rgba(255, 255, 255, 0.05);
-    --d-btn-hover:  rgba(var(--moon-accent-rgb, 62, 122, 217), 0.24);
+    --d-scrim: rgba(var(--moon-deep-rgb, 2, 5, 13), 0.86);
+    --d-panel-top: rgb(var(--moon-raised-rgb, 24, 34, 56));
+    --d-panel-bot: rgb(var(--moon-raised-rgb, 16, 24, 41));
+    --d-stage-top: rgb(var(--moon-line-rgb, 31, 44, 72));
+    --d-stage-bot: rgb(var(--moon-raised-rgb, 22, 31, 53));
+    --d-line: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.15);
+    --d-line-soft: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.08);
+    --d-text: rgb(var(--moon-ink-rgb, 234, 240, 255));
+    --d-muted: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.48);
+    --d-accent: rgb(var(--moon-accent-rgb, 62, 122, 217));
+    --d-accent-hi: rgb(var(--moon-hi-rgb, 86, 144, 240));
+    --d-btn: rgba(255, 255, 255, 0.05);
+    --d-btn-hover: rgba(var(--moon-accent-rgb, 62, 122, 217), 0.24);
 }
 
 #dusty-helper-modal.hidden {
@@ -800,15 +813,13 @@ body.dusty-open {
     background: linear-gradient(180deg, var(--d-panel-top), var(--d-panel-bot));
     animation: dustyPanelIn 0.18s ease-out;
 
-    clip-path: polygon(
-        0 18px, 6px 18px, 6px 12px, 12px 12px, 12px 6px, 18px 6px, 18px 0, calc(100% - 18px) 0,
-        calc(100% - 18px) 6px, calc(100% - 12px) 6px, calc(100% - 12px) 12px, calc(100% - 6px) 12px,
-        calc(100% - 6px) 18px, 100% 18px, 100% calc(100% - 18px), calc(100% - 6px) calc(100% - 18px),
-        calc(100% - 6px) calc(100% - 12px), calc(100% - 12px) calc(100% - 12px),
-        calc(100% - 12px) calc(100% - 6px), calc(100% - 18px) calc(100% - 6px), calc(100% - 18px) 100%,
-        18px 100%, 18px calc(100% - 6px), 12px calc(100% - 6px), 12px calc(100% - 12px), 6px calc(100% - 12px),
-        6px calc(100% - 18px), 0 calc(100% - 18px)
-    );
+    clip-path: polygon(0 18px, 6px 18px, 6px 12px, 12px 12px, 12px 6px, 18px 6px, 18px 0, calc(100% - 18px) 0,
+            calc(100% - 18px) 6px, calc(100% - 12px) 6px, calc(100% - 12px) 12px, calc(100% - 6px) 12px,
+            calc(100% - 6px) 18px, 100% 18px, 100% calc(100% - 18px), calc(100% - 6px) calc(100% - 18px),
+            calc(100% - 6px) calc(100% - 12px), calc(100% - 12px) calc(100% - 12px),
+            calc(100% - 12px) calc(100% - 6px), calc(100% - 18px) calc(100% - 6px), calc(100% - 18px) 100%,
+            18px 100%, 18px calc(100% - 6px), 12px calc(100% - 6px), 12px calc(100% - 12px), 6px calc(100% - 12px),
+            6px calc(100% - 18px), 0 calc(100% - 18px));
 }
 
 /* ── Левая колонка: сцена с котом ───────────────────────────────────────── */
@@ -841,10 +852,23 @@ body.dusty-open {
 /* Покачивание идёт целыми пикселями через steps(): у пиксель-арта дробное
    смещение размывает спрайт и вся стилизация ломается. */
 @keyframes catFloat {
-    0%, 100% { transform: translateY(0); }
-    25%      { transform: translateY(-2px); }
-    50%      { transform: translateY(-4px); }
-    75%      { transform: translateY(-2px); }
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    25% {
+        transform: translateY(-2px);
+    }
+
+    50% {
+        transform: translateY(-4px);
+    }
+
+    75% {
+        transform: translateY(-2px);
+    }
 }
 
 /* ── Правая колонка ─────────────────────────────────────────────────────── */
@@ -888,7 +912,7 @@ body.dusty-open {
     background: transparent;
     border: 1px solid var(--d-line);
     color: var(--d-muted);
-    font-family: 'Bahnschrift Light', system-ui, sans-serif;
+    font-family: "BahnschriftLight", system-ui, sans-serif;
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -906,7 +930,8 @@ body.dusty-open {
 /* ── Реплика ────────────────────────────────────────────────────────────── */
 .dust-layout__dialogue {
     flex: 1 1 auto;
-    min-height: 0;          /* без этого flex-элемент не даст себя проскроллить */
+    min-height: 0;
+    /* без этого flex-элемент не даст себя проскроллить */
     overflow-y: auto;
     padding: 18px;
     box-sizing: border-box;
@@ -950,7 +975,7 @@ body.dusty-open {
        это его «голос». Но пункты выбора человек читает быстро и подряд,
        и на 13px растровое начертание перестаёт разбираться. Оставляем
        пиксель только реплике, варианты ответа — обычным шрифтом. */
-    font-family: 'Bahnschrift Light', 'Inter', system-ui, sans-serif;
+    font-family: "BahnschriftLight", 'Inter', system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.45;
     cursor: pointer;
@@ -987,20 +1012,31 @@ body.dusty-open {
 
 /* ── Скроллбары ─────────────────────────────────────────────────────────── */
 .dust-layout__dialogue,
-.dust-layout__actions {
-}
+.dust-layout__actions {}
 
 /* ── Появление ──────────────────────────────────────────────────────────── */
 /* .hidden переключает display, а анимации при смене display: none → flex
    перезапускаются сами. Поэтому JS трогать не пришлось. */
 @keyframes dustyScrimIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
 }
 
 @keyframes dustyPanelIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: none; }
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 /* ── Мобильная раскладка ────────────────────────────────────────────────── */
@@ -1040,6 +1076,7 @@ body.dusty-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     #dusty-helper-modal,
     .dust-layout,
     .dust-layout__cat img {
@@ -1087,7 +1124,8 @@ body.dusty-open {
     top: 0;
     left: 0;
     right: 0;
-    height: calc(100% + 20px);   /* тело хедера + выступ моноброви */
+    height: calc(100% + 20px);
+    /* тело хедера + выступ моноброви */
     z-index: 0;
     display: block;
     pointer-events: none;
@@ -1096,24 +1134,22 @@ body.dusty-open {
     backdrop-filter: blur(1px);
     -webkit-backdrop-filter: blur(1px);
     transition: background-color 0.5s ease,
-                backdrop-filter 0.5s ease,
-                -webkit-backdrop-filter 0.5s ease;
+        backdrop-filter 0.5s ease,
+        -webkit-backdrop-filter 0.5s ease;
 
-    clip-path: polygon(
-        0 0, 100% 0, 100% calc(100% - 40.0px), calc(100% - 0.68px) calc(100% - 34.82px),
-        calc(100% - 2.68px) calc(100% - 30.0px), calc(100% - 5.86px) calc(100% - 25.86px),
-        calc(100% - 10.0px) calc(100% - 22.68px), calc(100% - 14.82px) calc(100% - 20.68px),
-        calc(100% - 20.0px) calc(100% - 20.0px), calc(50% + 80px) calc(100% - 20px),
-        calc(50% + 80.0px) calc(100% - 15.0px), calc(50% + 79.49px) calc(100% - 11.12px),
-        calc(50% + 77.99px) calc(100% - 7.5px), calc(50% + 75.61px) calc(100% - 4.39px),
-        calc(50% + 72.5px) calc(100% - 2.01px), calc(50% + 68.88px) calc(100% - 0.51px), calc(50% + 65.0px) 100%,
-        calc(50% - 65.0px) 100%, calc(50% - 68.88px) calc(100% - 0.51px), calc(50% - 72.5px) calc(100% - 2.01px),
-        calc(50% - 75.61px) calc(100% - 4.39px), calc(50% - 77.99px) calc(100% - 7.5px),
-        calc(50% - 79.49px) calc(100% - 11.12px), calc(50% - 80.0px) calc(100% - 15.0px),
-        calc(50% - 80px) calc(100% - 20px), 20.0px calc(100% - 20.0px), 14.82px calc(100% - 20.68px),
-        10.0px calc(100% - 22.68px), 5.86px calc(100% - 25.86px), 2.68px calc(100% - 30.0px),
-        0.68px calc(100% - 34.82px), 0 calc(100% - 40.0px)
-    );
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 40.0px), calc(100% - 0.68px) calc(100% - 34.82px),
+            calc(100% - 2.68px) calc(100% - 30.0px), calc(100% - 5.86px) calc(100% - 25.86px),
+            calc(100% - 10.0px) calc(100% - 22.68px), calc(100% - 14.82px) calc(100% - 20.68px),
+            calc(100% - 20.0px) calc(100% - 20.0px), calc(50% + 80px) calc(100% - 20px),
+            calc(50% + 80.0px) calc(100% - 15.0px), calc(50% + 79.49px) calc(100% - 11.12px),
+            calc(50% + 77.99px) calc(100% - 7.5px), calc(50% + 75.61px) calc(100% - 4.39px),
+            calc(50% + 72.5px) calc(100% - 2.01px), calc(50% + 68.88px) calc(100% - 0.51px), calc(50% + 65.0px) 100%,
+            calc(50% - 65.0px) 100%, calc(50% - 68.88px) calc(100% - 0.51px), calc(50% - 72.5px) calc(100% - 2.01px),
+            calc(50% - 75.61px) calc(100% - 4.39px), calc(50% - 77.99px) calc(100% - 7.5px),
+            calc(50% - 79.49px) calc(100% - 11.12px), calc(50% - 80.0px) calc(100% - 15.0px),
+            calc(50% - 80px) calc(100% - 20px), 20.0px calc(100% - 20.0px), 14.82px calc(100% - 20.68px),
+            10.0px calc(100% - 22.68px), 5.86px calc(100% - 25.86px), 2.68px calc(100% - 30.0px),
+            0.68px calc(100% - 34.82px), 0 calc(100% - 40.0px));
 }
 
 /* Контент поднимаем над поверхностью явным z-index, а не отрицательным у фона:
@@ -1121,7 +1157,7 @@ body.dusty-open {
    position не трогаем: .section — флекс-айтемы, а у флекс-айтема z-index работает
    и создаёт контекст наложения даже при position: static. Иначе этот селектор
    перебил бы `.left-section { position: static }` в мобильной медиа-квери. */
-.header > .section {
+.header>.section {
     z-index: 1;
 }
 
@@ -1139,8 +1175,15 @@ body.dusty-open {
     z-index: 0;
 }
 
-.header::before { left: 0;  border-radius: 0 0 0 20px; }
-.header::after  { right: 0; border-radius: 0 0 20px 0; }
+.header::before {
+    left: 0;
+    border-radius: 0 0 0 20px;
+}
+
+.header::after {
+    right: 0;
+    border-radius: 0 0 20px 0;
+}
 
 /* ── Монобровь: слот под текст + её собственная подкова-обводка ───────────── */
 .center-floating-block {
@@ -1161,11 +1204,13 @@ body.dusty-open {
     box-shadow: 0px 1px 1px 0px transparent;
     transition: box-shadow 0.5s ease;
 
-    pointer-events: none;   /* декоративный слот не должен перехватывать клики */
-    z-index: 0;             /* ниже .section — логотип свисает в монобровь и должен быть сверху */
+    pointer-events: none;
+    /* декоративный слот не должен перехватывать клики */
+    z-index: 0;
+    /* ниже .section — логотип свисает в монобровь и должен быть сверху */
 }
 
-.center-floating-block > * {
+.center-floating-block>* {
     margin: 0;
 }
 
@@ -1186,7 +1231,8 @@ body.dusty-open {
 
 .header.scrolled .center-floating-block,
 .header:hover .center-floating-block,
-.center-floating-block.scrolled,          /* совместимость: класс вешает старый JS */
+.center-floating-block.scrolled,
+/* совместимость: класс вешает старый JS */
 .center-floating-block.header-hovered {
     box-shadow: 0px 1px 1px 0px #ffffff15;
 }
@@ -1203,7 +1249,7 @@ body.dusty-open {
     background: rgba(0, 0, 0, 0.4);
     border-radius: 8px;
     color: rgba(255, 255, 255, 0.7);
-    font-family: 'Bahnschrift Light', system-ui, sans-serif;
+    font-family: "BahnschriftLight", system-ui, sans-serif;
     font-size: 10px;
     letter-spacing: 0.3px;
     user-select: none;
@@ -1271,21 +1317,19 @@ body.moonlight-theme .center-floating-block {
     }
 
     .header__bg {
-        clip-path: polygon(
-            0 0, 100% 0, 100% calc(100% - 40.0px), calc(100% - 0.68px) calc(100% - 34.82px),
-            calc(100% - 2.68px) calc(100% - 30.0px), calc(100% - 5.86px) calc(100% - 25.86px),
-            calc(100% - 10.0px) calc(100% - 22.68px), calc(100% - 14.82px) calc(100% - 20.68px),
-            calc(100% - 20.0px) calc(100% - 20.0px), calc(50% + 60px) calc(100% - 20px),
-            calc(50% + 60.0px) calc(100% - 15.0px), calc(50% + 59.49px) calc(100% - 11.12px),
-            calc(50% + 57.99px) calc(100% - 7.5px), calc(50% + 55.61px) calc(100% - 4.39px),
-            calc(50% + 52.5px) calc(100% - 2.01px), calc(50% + 48.88px) calc(100% - 0.51px), calc(50% + 45.0px) 100%,
-            calc(50% - 45.0px) 100%, calc(50% - 48.88px) calc(100% - 0.51px), calc(50% - 52.5px) calc(100% - 2.01px),
-            calc(50% - 55.61px) calc(100% - 4.39px), calc(50% - 57.99px) calc(100% - 7.5px),
-            calc(50% - 59.49px) calc(100% - 11.12px), calc(50% - 60.0px) calc(100% - 15.0px),
-            calc(50% - 60px) calc(100% - 20px), 20.0px calc(100% - 20.0px), 14.82px calc(100% - 20.68px),
-            10.0px calc(100% - 22.68px), 5.86px calc(100% - 25.86px), 2.68px calc(100% - 30.0px),
-            0.68px calc(100% - 34.82px), 0 calc(100% - 40.0px)
-        );
+        clip-path: polygon(0 0, 100% 0, 100% calc(100% - 40.0px), calc(100% - 0.68px) calc(100% - 34.82px),
+                calc(100% - 2.68px) calc(100% - 30.0px), calc(100% - 5.86px) calc(100% - 25.86px),
+                calc(100% - 10.0px) calc(100% - 22.68px), calc(100% - 14.82px) calc(100% - 20.68px),
+                calc(100% - 20.0px) calc(100% - 20.0px), calc(50% + 60px) calc(100% - 20px),
+                calc(50% + 60.0px) calc(100% - 15.0px), calc(50% + 59.49px) calc(100% - 11.12px),
+                calc(50% + 57.99px) calc(100% - 7.5px), calc(50% + 55.61px) calc(100% - 4.39px),
+                calc(50% + 52.5px) calc(100% - 2.01px), calc(50% + 48.88px) calc(100% - 0.51px), calc(50% + 45.0px) 100%,
+                calc(50% - 45.0px) 100%, calc(50% - 48.88px) calc(100% - 0.51px), calc(50% - 52.5px) calc(100% - 2.01px),
+                calc(50% - 55.61px) calc(100% - 4.39px), calc(50% - 57.99px) calc(100% - 7.5px),
+                calc(50% - 59.49px) calc(100% - 11.12px), calc(50% - 60.0px) calc(100% - 15.0px),
+                calc(50% - 60px) calc(100% - 20px), 20.0px calc(100% - 20.0px), 14.82px calc(100% - 20.68px),
+                10.0px calc(100% - 22.68px), 5.86px calc(100% - 25.86px), 2.68px calc(100% - 30.0px),
+                0.68px calc(100% - 34.82px), 0 calc(100% - 40.0px));
     }
 }
 
@@ -1295,9 +1339,11 @@ body.moonlight-theme .center-floating-block {
         height: 100%;
         border-radius: 0 0 20px 20px;
     }
+
     .center-floating-block {
         display: none;
     }
+
     .header::before,
     .header::after {
         width: 50%;
@@ -1333,13 +1379,15 @@ body.moonlight-theme .center-floating-block {
     transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
     flex-shrink: 0;
 }
+
 .nav-dropdown.open .nav-dropdown__arrow {
     transform: rotate(180deg);
 }
 
 /* ── Выпадающее меню ──────────────────────────────────────────────────────── */
 .nav-dropdown__menu {
-    display: block;                /* вместо none, управляем через opacity/visibility */
+    display: block;
+    /* вместо none, управляем через opacity/visibility */
     position: absolute;
     top: calc(100% + 8px);
     left: 0;
@@ -1389,7 +1437,7 @@ body.moonlight-theme .center-floating-block {
     border-radius: 10px;
     font-size: 14px;
     font-weight: 500;
-    font-family: 'Bahnschrift Light', system-ui, sans-serif;
+    font-family: "BahnschriftLight", system-ui, sans-serif;
     line-height: 1.4;
     white-space: nowrap;
     position: relative;
@@ -1404,7 +1452,8 @@ body.moonlight-theme .center-floating-block {
 .nav-dropdown__item:hover {
     background: rgba(var(--brand-rgb, 195, 33, 120), 0.18);
     color: #fff;
-    padding-left: 18px;  /* лёгкое смещение вправо */
+    padding-left: 18px;
+    /* лёгкое смещение вправо */
     transform: translateX(2px);
 }
 
@@ -1412,6 +1461,7 @@ body.moonlight-theme .center-floating-block {
 .nav-dropdown__item--accent {
     color: rgba(var(--brand-hi-rgb, 255, 91, 168), 0.7) !important;
 }
+
 .nav-dropdown__item--accent:hover {
     color: rgb(var(--brand-hi-rgb, 255, 91, 168)) !important;
     background: rgba(var(--brand-rgb, 195, 33, 120), 0.12);
@@ -1421,7 +1471,7 @@ body.moonlight-theme .center-floating-block {
 .nav-dropdown__menu [role="separator"] {
     height: 1px;
     margin: 6px 8px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 
 /* ── Маленькая подсказка внутри пункта (например, «биржа специалистов») ── */
@@ -1445,21 +1495,26 @@ body.moonlight-theme .center-floating-block {
         border-radius: 0;
         box-shadow: none;
         padding: 0 0 0 12px;
+        display: none;
         opacity: 1;
         visibility: visible;
         transform: none;
         transition: none;
     }
+
     .nav-dropdown.open .nav-dropdown__menu {
+        display: block;
         opacity: 1;
         visibility: visible;
         transform: none;
         transition: none;
     }
+
     .nav-dropdown__item {
         padding: 10px 14px;
         white-space: normal;
     }
+
     .nav-dropdown__item:hover {
         padding-left: 14px;
         transform: none;
@@ -1472,20 +1527,25 @@ body.moonlight-theme .nav-dropdown__menu {
     border-color: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.12);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
+
 body.moonlight-theme .nav-dropdown__item {
     color: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.7);
 }
+
 body.moonlight-theme .nav-dropdown__item:hover {
     background: rgba(var(--moon-accent-rgb, 62, 122, 217), 0.18);
     color: rgb(var(--moon-ink-rgb, 234, 240, 255));
 }
+
 body.moonlight-theme .nav-dropdown__item--accent {
     color: rgba(var(--moon-hi-rgb, 100, 150, 255), 0.7) !important;
 }
+
 body.moonlight-theme .nav-dropdown__item--accent:hover {
     color: rgb(var(--moon-hi-rgb, 106, 176, 247)) !important;
     background: rgba(var(--moon-accent-rgb, 62, 122, 217), 0.12);
 }
+
 body.moonlight-theme .nav-dropdown__menu [role="separator"] {
     background: linear-gradient(90deg, transparent, rgba(var(--moon-ink-rgb, 184, 200, 255), 0.12), transparent);
 }
@@ -1512,7 +1572,8 @@ body.moonlight-theme .nav-dropdown__menu [role="separator"] {
 .page-transition {
     position: fixed;
     inset: 0;
-    z-index: 2147483647;          /* поверх всего, включая модалку Дасти */
+    z-index: 2147483647;
+    /* поверх всего, включая модалку Дасти */
     pointer-events: none;
     opacity: 0;
     background: rgba(8, 5, 18, 0.88);
@@ -1628,7 +1689,7 @@ body.moonlight-theme .page-transition {
     border-radius: 10px;
     font-size: 14px;
     font-weight: 500;
-    font-family: 'Bahnschrift Light', system-ui, sans-serif;
+    font-family: "BahnschriftLight", system-ui, sans-serif;
     line-height: 1.4;
     white-space: nowrap;
     cursor: pointer;
@@ -1658,14 +1719,17 @@ body.moonlight-theme .page-transition {
     border: 1px solid rgba(255, 255, 255, 0.2);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
+
 /* Образцы тем — буквальные цвета, без токенов палитры: это превью ДРУГОЙ темы,
    его нельзя перекрашивать текущей (в Madness образец PinkSparkle стал бы красным) */
 .theme-dropdown__swatch[data-theme="pinksparkle"] {
     background: linear-gradient(180deg, #c32178 0%, #780066 100%);
 }
+
 .theme-dropdown__swatch[data-theme="moonlight"] {
     background: linear-gradient(180deg, #3e7ad9 0%, #182238 100%);
 }
+
 .theme-dropdown__swatch[data-theme="madness"] {
     background: linear-gradient(180deg, #ff3a00 0%, #000 100%);
 }
@@ -1678,14 +1742,164 @@ body.moonlight-theme .theme-dropdown__menu {
         0 12px 40px rgba(0, 0, 0, 0.6),
         inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
+
 body.moonlight-theme .theme-dropdown__item {
     color: rgba(var(--moon-ink-rgb, 184, 200, 255), 0.75);
 }
+
 body.moonlight-theme .theme-dropdown__item:hover {
     background: rgba(var(--moon-accent-rgb, 62, 122, 217), 0.18);
     color: rgb(var(--moon-ink-rgb, 234, 240, 255));
 }
+
 body.moonlight-theme .theme-dropdown__item.is-active {
     background: rgba(var(--moon-accent-rgb, 62, 122, 217), 0.22);
     color: #fff;
+}
+
+.context-menu {
+    position: fixed;
+    display: none;
+    min-width: 320px;
+
+    background: rgba(20, 4, 29, 0.97);
+    backdrop-filter: blur(20px);
+
+    border: 1px solid rgba(var(--brand-rgb, 195, 33, 120), .25);
+    border-radius: 14px;
+
+    padding: 8px;
+
+    box-shadow:
+        0 15px 40px rgba(0, 0, 0, .5),
+        0 0 25px rgba(var(--brand-rgb, 195, 33, 120), .15);
+
+    z-index: 999999;
+    animation: menuOpen .12s ease;
+}
+
+.context-menu-item {
+    width: 100%;
+
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+
+    background: transparent;
+    border: none;
+
+    color: #fff;
+
+    padding: 11px 12px;
+    border-radius: 10px;
+
+    cursor: pointer;
+    transition: .15s;
+
+    font-size: 14px;
+}
+
+.context-menu-item:hover {
+    background: rgba(var(--brand-rgb, 195, 33, 120), .18);
+}
+
+.context-menu-icon {
+    width: 20px;
+    text-align: center;
+    opacity: .85;
+}
+
+.shortcut {
+    margin-left: auto;
+    opacity: .55;
+    font-size: 12px;
+}
+
+.context-menu-divider {
+    height: 1px;
+    margin: 6px 4px;
+
+    background:
+        linear-gradient(90deg,
+            transparent,
+            rgba(var(--brand-rgb, 195, 33, 120), .35),
+            transparent);
+}
+
+@keyframes menuOpen {
+    from {
+        opacity: 0;
+        transform: translateY(-5px) scale(.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* ── Баннер над хедером: игры временно недоступны для скачивания ── */
+.dev-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    padding: 9px 16px;
+
+    background: linear-gradient(90deg,
+            rgba(255, 91, 168, .74),
+            rgba(195, 33, 120, .68),
+            rgba(255, 91, 168, .74));
+    border-bottom: 1px solid rgba(255, 91, 168, .75);
+
+    color: #ffd6e8;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    letter-spacing: 0.15px;
+
+    cursor: pointer;
+    user-select: none;
+    transition: background .2s ease, border-color .2s ease;
+}
+
+.dev-banner:hover {
+    background: linear-gradient(90deg,
+            rgba(255, 91, 168, .72),
+            rgba(195, 33, 120, .70),
+            rgba(255, 91, 168, .72));
+    border-bottom-color: rgba(255, 91, 168, .8);
+}
+
+.dev-banner:active {
+    transform: translateY(1px);
+}
+
+.dev-banner svg {
+    flex-shrink: 0;
+    color: #ff7bb5;
+}
+
+.dev-banner__arrow {
+    flex-shrink: 0;
+    opacity: .65;
+    transition: transform .2s ease, opacity .2s ease;
+}
+
+.dev-banner:hover .dev-banner__arrow {
+    opacity: 1;
+    transform: translateX(3px);
+}
+
+@media (max-width: 600px) {
+    .dev-banner {
+        font-size: 12px;
+        padding: 7px 12px;
+        gap: 8px;
+    }
 }
