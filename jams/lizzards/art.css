@@ -1,0 +1,145 @@
+/* Artwork exported from the event's Krita layers. */
+.jam-page {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: calc(100vh - 80px);
+    padding: clamp(24px, 4.17vw, 80px) 0 0;
+}
+
+.jam-background {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: #15100d url("assets/background.webp") center top / cover no-repeat;
+}
+
+.jam-background::before,
+.jam-background::after {
+    content: none;
+}
+
+.jam-container {
+    width: min(73.5vw, 1410px);
+    min-height: calc(100vh - 160px);
+    margin: 0 auto;
+    transform: translateX(min(0.65vw, 12px));
+    background: rgba(3, 5, 5, 0.66);
+    backdrop-filter: none;
+}
+
+.jam-banner {
+    display: block;
+    min-height: 0;
+    padding: 2.2% 0 0;
+    background: #060706;
+    border: 0;
+}
+
+.jam-banner-title {
+    display: block;
+    width: 88.6%;
+    margin: 0 0 0.8% 7.8%;
+    line-height: 0;
+}
+
+.jam-banner-title img,
+.jam-ornament {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.jam-ornament {
+    position: static;
+    transform: none;
+    background: none;
+    opacity: 1;
+}
+
+.jam-character {
+    position: absolute;
+    z-index: 2;
+    display: block;
+    width: min(16.41vw, 315px);
+    height: auto;
+    object-fit: contain;
+    pointer-events: none;
+    mix-blend-mode: normal;
+    filter: none;
+    mask-image: none;
+    -webkit-mask-image: none;
+}
+
+.jam-character-left {
+    top: 0;
+    left: 0;
+    transform: none;
+}
+
+.jam-character-right {
+    top: 1.67vw;
+    right: 0;
+    width: min(15.21vw, 292px);
+    transform: none;
+}
+
+.jam-page[data-tab="builds"] .jam-stats,
+.jam-page[data-tab="builds"] .jam-registration {
+    display: none;
+}
+
+.jam-page[data-tab="builds"] .jam-navigation {
+    margin-top: 0;
+}
+
+.jam-page[data-tab="builds"] .jam-empty {
+    min-height: min(28.5vw, 548px);
+}
+
+.jam-page[data-tab="builds"] .jam-empty span {
+    max-width: 380px;
+    color: #aaa;
+    font-size: clamp(13px, 1.05vw, 20px);
+    line-height: 1.35;
+    letter-spacing: 0.36em;
+    text-transform: none;
+}
+
+@media (max-width: 900px) {
+    .jam-container {
+        width: 92%;
+        transform: none;
+    }
+
+    .jam-character {
+        z-index: 0;
+        opacity: 0.7;
+    }
+
+    .jam-banner-title {
+        width: 92%;
+        margin-left: 4%;
+    }
+
+    .jam-page[data-tab="builds"] .jam-empty {
+        min-height: 240px;
+    }
+}
+
+@media (max-width: 520px) {
+    .jam-page {
+        padding-top: 16px;
+    }
+
+    .jam-container {
+        width: 100%;
+        border-radius: 0;
+    }
+
+    .jam-character {
+        top: 100px;
+        width: 24vw;
+        opacity: 0.45;
+    }
+}

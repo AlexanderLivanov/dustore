@@ -11,36 +11,37 @@ if (!in_array($tab, ['participants', 'builds', 'info', 'partners'], true)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DUSTORE × Русы против Ящеров</title>
-    <link rel="stylesheet" href="style.css?v=<?= rand(1, 100000) ?>">
+    <link rel="stylesheet" href="/jams/lizzards/style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
+    <link rel="stylesheet" href="/jams/lizzards/art.css?v=<?= filemtime(__DIR__ . '/art.css') ?>">
 </head>
 <body>
 
-<?php require_once('../../swad/static/elements/header.php'); ?>
+<?php require_once(__DIR__ . '/../../swad/static/elements/header.php'); ?>
 
-<main class="jam-page">
-    <div class="jam-background"></div>
+<main class="jam-page" data-tab="<?= htmlspecialchars($tab, ENT_QUOTES, 'UTF-8') ?>">
+    <div class="jam-background" aria-hidden="true"></div>
 
     <img
         class="jam-character jam-character-left"
-        src="https://oddonegaming.gg/images/portraits/dobrynya.webp"
+        src="/jams/lizzards/assets/rus.webp"
         alt=""
+        aria-hidden="true"
     >
 
     <img
         class="jam-character jam-character-right"
-        src="https://perwahl.github.io/SOVLRules/_astro/saurianWarlord.sgMy_OTi_Z1UQqTM.webp"
+        src="/jams/lizzards/assets/lizard.webp"
         alt=""
+        aria-hidden="true"
     >
 
     <section class="jam-container">
 
         <header class="jam-banner">
-            <div class="jam-banner-title">
-                <span class="jam-dustore">DUSTORE</span>
-                <span class="jam-cross">×</span>
-                <span class="jam-event">РУСЫ ПРОТИВ ЯЩЕРОВ</span>
-            </div>
-            <div class="jam-ornament"></div>
+            <h1 class="jam-banner-title">
+                <img src="/jams/lizzards/assets/title.webp" alt="DUSTORE × Русы против Ящеров">
+            </h1>
+            <img class="jam-ornament" src="/jams/lizzards/assets/ornament.webp" alt="" aria-hidden="true">
         </header>
 
         <div class="jam-stats">
