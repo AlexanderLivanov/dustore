@@ -91,6 +91,28 @@
 
 .jam-page[data-tab="builds"] .jam-navigation {
     margin-top: 0;
+    padding: 12px 8px;
+    border: 0;
+}
+
+.jam-page[data-tab="builds"] .jam-navigation a {
+    padding: 5px 16px;
+    border-radius: 9px;
+    background: transparent;
+    color: #c9c4c0;
+    font: 400 clamp(14px, 1.1vw, 21px) Arial, sans-serif;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.jam-page[data-tab="builds"] .jam-navigation a.active {
+    background: #454545;
+    color: #fff;
+}
+
+.jam-page[data-tab="builds"] .jam-nav-divider {
+    color: #aaa;
+    font: 400 20px Arial, sans-serif;
 }
 
 .jam-page[data-tab="builds"] .jam-empty {
@@ -104,6 +126,8 @@
     line-height: 1.35;
     letter-spacing: 0.36em;
     text-transform: none;
+    font-family: Arial, sans-serif;
+    font-weight: 400;
 }
 
 @media (max-width: 900px) {

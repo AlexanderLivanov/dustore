@@ -121,7 +121,7 @@ if (!in_array($tab, ['participants', 'builds', 'info', 'partners'], true)) {
             <?php if ($tab === 'builds'): ?>
 
                 <div class="jam-empty">
-                    <span>Здесь будут опубликованы билды участников.</span>
+                    <span>Здесь будут появляться билды участников.</span>
                 </div>
 
             <?php elseif ($tab === 'info'): ?>
